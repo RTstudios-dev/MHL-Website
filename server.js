@@ -13,7 +13,7 @@
 //   The public mod roster endpoint exposes linked Steam IDs, player values, tracked stats, and the Ice Cap.
 //   NODE_ENV=production  won't start without a password
 //   TRUST_PROXY=1        set when behind a proxy so the login lockout sees the real ip
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const DIR = __dirname;
@@ -79,11 +79,10 @@ const pngChunkCrc = (image, start, end) => {
     value = pngCrcTable[(value ^ image[index]) & 0xff] ^ (value >>> 8);
   return (value ^ 0xffffffff) >>> 0;
 };
-const hasBadgeDimensions = image => {
+const hasValidBadgePng = image => {
   if (sniff(image) !== 'png' || image.length < 45) return false;
-  let offset = 8, sawHeader = false, sawData = false, endedData = false, sawEnd = false;
+  let offset = 8, sawHeader = false, sawData = false, hasImageData = false, endedData = false, sawEnd = false;
   let bitDepth = 0, colorType = 0, interlace = 0, palette = false;
-  const imageData = [];
   while (offset + 12 <= image.length) {
     const length = image.readUInt32BE(offset);
     if (length > image.length - offset - 12) return false;
@@ -92,7 +91,8 @@ const hasBadgeDimensions = image => {
     if (pngChunkCrc(image, offset + 4, crcStart) !== image.readUInt32BE(crcStart)) return false;
     if (!sawHeader && (type !== 'IHDR' || length !== 13 || offset !== 8)) return false;
     if (type === 'IHDR') {
-      if (sawHeader || image.readUInt32BE(dataStart) !== 400 || image.readUInt32BE(dataStart + 4) !== 400)
+      const width = image.readUInt32BE(dataStart), height = image.readUInt32BE(dataStart + 4);
+      if (sawHeader || width === 0 || height === 0 || width > 0x7fffffff || height > 0x7fffffff)
         return false;
       bitDepth = image[dataStart + 8];
       colorType = image[dataStart + 9];
@@ -110,7 +110,7 @@ const hasBadgeDimensions = image => {
     } else if (type === 'IDAT') {
       if (endedData || (colorType === 3 && !palette)) return false;
       sawData = true;
-      if (length) imageData.push(image.subarray(dataStart, crcStart));
+      if (length) hasImageData = true;
     } else if (type === 'IEND') {
       if (length !== 0 || !sawData || chunkEnd !== image.length) return false;
       sawEnd = true;
@@ -121,39 +121,12 @@ const hasBadgeDimensions = image => {
     }
     offset = chunkEnd;
   }
-  if (!sawHeader || !sawData || !sawEnd || imageData.length === 0) return false;
-  const channelCount = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
-  const bitsPerPixel = channelCount * bitDepth;
-  const passes = interlace === 0
-    ? [[0, 0, 1, 1]]
-    : [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
-  let expectedLength = 0;
-  const rows = [];
-  for (const [xStart, yStart, xStep, yStep] of passes) {
-    const width = Math.max(0, Math.ceil((400 - xStart) / xStep));
-    const height = Math.max(0, Math.ceil((400 - yStart) / yStep));
-    const rowLength = Math.ceil(width * bitsPerPixel / 8);
-    for (let row = 0; row < height; row++) rows.push(rowLength);
-    expectedLength += height * (rowLength + 1);
-  }
-  let decoded;
-  try {
-    decoded = zlib.inflateSync(Buffer.concat(imageData), { maxOutputLength: expectedLength + 1 });
-  } catch {
-    return false;
-  }
-  if (decoded.length !== expectedLength) return false;
-  let cursor = 0;
-  for (const rowLength of rows) {
-    if (decoded[cursor] > 4) return false;
-    cursor += rowLength + 1;
-  }
-  return true;
+  return sawHeader && sawData && hasImageData && sawEnd;
 };
-const isBadgePng400 = filePath => {
+const isBadgePng = filePath => {
   try {
     const image = fs.readFileSync(filePath);
-    return hasBadgeDimensions(image);
+    return hasValidBadgePng(image);
   } catch {
     return false;
   }
@@ -837,7 +810,7 @@ const savePlayerBannerConfig = (data, signup, changes) => {
 };
 const score = v => (v === null || v === '' || v === undefined) ? null : num(v, 99);
 const okImage = u => UPLOAD_RE.test(u) && fs.existsSync(uploadFile(u));
-const okBadgeImage = u => BADGE_UPLOAD_RE.test(u) && isBadgePng400(uploadFile(u));
+const okBadgeImage = u => BADGE_UPLOAD_RE.test(u) && isBadgePng(uploadFile(u));
 const okSpriteImage = u => typeof u === 'string'
   && /^\/uploads\/[a-f0-9]{16}\.png$/i.test(u)
   && fs.existsSync(uploadFile(u));
@@ -3672,7 +3645,7 @@ const server = http.createServer(async (req, res) => {
       if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });
       let buf;
       try { buf = await readRaw(req, 8_000_000); } catch { return send(res, 413, { error: 'Badge image too large (max 8 MB)' }); }
-      if (!hasBadgeDimensions(buf)) return send(res, 400, { error: 'Badges must be 400x400 PNG images.' });
+      if (!hasValidBadgePng(buf)) return send(res, 400, { error: 'Badges must be valid PNG images.' });
       const name = crypto.randomBytes(8).toString('hex') + '.png';
       fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
       return send(res, 200, { url: '/uploads/' + name });

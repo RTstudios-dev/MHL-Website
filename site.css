@@ -42,6 +42,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-nav a[aria-current=page]::after{position:absolute;top:calc(100% + 2px);right:0;left:0;height:2px;background:var(--gold);content:""}
 .top-actions{grid-column:3;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap;min-width:max-content}
 .top-actions .top-signup{background:var(--gold);color:var(--on-gold)}
+.top-actions .top-signup[hidden]{display:none}
 .top-actions .top-signup:hover{background:var(--gold-hi);color:var(--on-gold)}
 .player-notifications{position:fixed;top:80px;right:clamp(16px,1.5vw,24px);z-index:31;display:flex;justify-content:flex-end}
 .player-notifications[hidden]{display:none}
@@ -314,6 +315,7 @@ dialog.prompt-dialog::backdrop{background:#000b}
 .home-showcase{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,38px);max-width:1100px;margin:0 auto 64px}
 .season-landing{min-height:100dvh;display:grid;place-items:center;padding:clamp(20px,5vw,64px)}
 .showcase-card{display:flex;aspect-ratio:849/1200;min-width:0;flex-direction:column;align-items:center;text-align:center;overflow:hidden;border:1px solid var(--line);border-top:2px solid var(--rule);background:var(--card);box-shadow:0 12px 32px #0005}
+.showcase-card[hidden]{display:none}
 .showcase-player{position:relative;width:100%;padding:0;gap:0;border:0;border-top:0;background:transparent;box-shadow:none;transition:transform .2s var(--ease),background .2s}
 .showcase-player:hover{transform:translateY(-4px);background:var(--hover)}
 .showcase-player .mast-player-preview{position:absolute;inset:0;flex:none;width:100%;height:100%;max-width:none;aspect-ratio:auto;margin:0;box-shadow:none}
