@@ -3489,7 +3489,7 @@ const MHLA = (() => {
               ? h('img', { src: stage.image, alt: `${badge.name} stage ${index + 1} preview` })
               : 'No image'),
             h('div', {},
-              h('div', { class: 'f' }, 'Stage badge image', h('small', {}, 'PNG only; exactly 400×400 pixels; maximum 8 MB.')),
+              h('div', { class: 'f' }, 'Stage badge image', h('small', {}, 'PNG only; any resolution; maximum 8 MB.')),
               h('div', { class: 'acts', style: 'justify-content:flex-start' },
                 h('button', { class: 'btn line sm', type: 'button', onclick: () => uploadInput.click() },
                   stage.image ? 'Replace PNG' : 'Upload PNG'),

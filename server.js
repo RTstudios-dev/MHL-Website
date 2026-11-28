@@ -3558,7 +3558,10 @@ const server = http.createServer(async (req, res) => {
       const used = new Set([...clean.teams, ...clean.season2Teams].flatMap(t => [t.logo, t.photo])
         .concat(
           clean.signups.flatMap(signup => [signup.photo, signup.cardArtwork]),
-          clean.badges.map(badge => badge.image),
+          clean.badges.flatMap(badge => [
+            badge.image,
+            ...(Array.isArray(badge.stages) ? badge.stages.map(stage => stage.image) : []),
+          ]),
           (clean.bannerPoses || []).map(pose => pose.previewImage),
           (clean.bannerSprites || []).map(sprite => sprite.image),
           (clean.backgroundSprites || []).map(sprite => sprite.image),
