@@ -196,7 +196,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .banner-scale-control{display:grid;gap:10px}
 .banner-scale-values{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:10px;align-items:end}
 .banner-scale-preview{position:relative;box-sizing:border-box;width:min(500px,100%);aspect-ratio:1;outline:1px solid var(--line);background:var(--ice);overflow:hidden}
-.banner-scale-preview img{position:absolute;inset:10%;width:80%;height:80%;object-fit:contain;transform:scale(var(--asset-scale));transform-origin:center}
+.banner-scale-preview img{position:absolute;left:50%;top:50%;max-width:none;transform:translate(-50%,-50%) scale(var(--asset-scale));transform-origin:center}
 .banner-scale-preview-circle{position:absolute;inset:10%;box-sizing:border-box;border:1px dashed var(--gold);border-radius:50%;pointer-events:none}
 .banner-component-properties{margin-top:12px}
 .banner-component-properties[hidden]{display:none}
@@ -422,6 +422,16 @@ const MHLA = (() => {
   };
   const bannerScaleControl = (image, scale, onScaleChange, scaleKey) => {
     let numberInput;
+    const previewImage = image ? h('img', { src: image, alt: '', style: `--asset-scale:${scale}` }) : null;
+    if (previewImage) {
+      const sizePreviewImage = () => {
+        if (!previewImage.naturalWidth || !previewImage.naturalHeight) return;
+        previewImage.style.width = `${previewImage.naturalWidth / 5}%`;
+        previewImage.style.height = `${previewImage.naturalHeight / 5}%`;
+      };
+      previewImage.addEventListener('load', sizePreviewImage);
+      if (previewImage.complete) sizePreviewImage();
+    }
     const slider = h('input', {
       type: 'range', min: 10, max: 500,
       value: Math.round(scale * 100),
@@ -461,9 +471,9 @@ const MHLA = (() => {
           role: 'img',
           'aria-label': '500 by 500 scale preview with a centered 400 by 400 circle guide',
         },
-          image ? h('img', { src: image, alt: '', style: `--asset-scale:${scale}` }) : null,
+          previewImage,
           h('div', { class: 'banner-scale-preview-circle', 'aria-hidden': 'true' }))),
-      h('small', {}, 'Sets the size used on player cards. The circle is an editor-only 400 × 400 guide.'));
+      h('small', {}, 'At 1×, source pixels display at source size against the 500 × 500 square. The circle remains an editor-only 400 × 400 guide.'));
   };
   const text = (obj, key, attrs = {}) => h('input', { type: 'text', value: obj[key] ?? '', ...attrs, oninput: e => { obj[key] = e.target.value; touch(); attrs.after && attrs.after(); } });
   const teamsForMatchSeason = () => matchSeason === 'season2' ? D.season2Teams : D.teams;
