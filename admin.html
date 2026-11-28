@@ -88,8 +88,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .preview.done{border-left-color:var(--gold)}
 .preview.warn{border-left-color:#b7791f}
 .preview b{font-weight:700}
-.rounds{display:grid;gap:8px;max-width:560px}
-.rnd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.rounds{display:grid;gap:10px;max-width:760px}
+.rnd{display:grid;gap:10px;padding:12px;border:1px solid var(--line);background:var(--paper)}
+.rnd-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.round-window{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.round-window-status{color:var(--muted);font-size:12px}
+@media(max-width:600px){.round-window{grid-template-columns:1fr}}
 
 /* goal log inside a match */
 .goals{grid-column:1/-1;border:1px solid var(--line)}
@@ -186,6 +190,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .uploaded-png-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .uploaded-png-delete{width:30px;height:30px;min-height:30px;padding:0;border:1px solid #8f3b35;border-radius:50%;background:transparent;color:#d69a94;font:700 16px var(--body);line-height:1;cursor:pointer}
 .badge-image-picker .thumb{width:88px;height:88px;border-radius:50%}
+.badge-stages{display:grid;gap:12px}
+.badge-stage{display:grid;gap:12px;padding:12px;border:1px solid var(--line);background:var(--card)}
+.badge-stage-header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--gold)}
 .banner-scale-control{display:grid;gap:10px}
 .banner-scale-values{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:10px;align-items:end}
 .banner-scale-preview{position:relative;box-sizing:border-box;width:min(500px,100%);aspect-ratio:1;outline:1px solid var(--line);background:var(--ice);overflow:hidden}
@@ -1264,19 +1271,50 @@ const MHLA = (() => {
       });
       touch(); draw();
     };
+    const roundWindowFields = round => {
+      const status = h('small', { class: 'round-window-status' });
+      const updateStatus = () => {
+        const start = Date.parse(round.scheduleWindowStart || '');
+        const end = Date.parse(round.scheduleWindowEnd || '');
+        status.textContent = !round.scheduleWindowStart || !round.scheduleWindowEnd
+          ? 'Set both ends of the window to let captains schedule this round.'
+          : !Number.isFinite(start) || !Number.isFinite(end) || end <= start
+            ? 'The end of the window must be later than its start.'
+            : 'Captains can select 15-minute start times within this window.';
+      };
+      const input = (key, label) => field(label, h('input', {
+        type: 'datetime-local',
+        step: 900,
+        value: toLocalDateTimeInput(round[key]),
+        oninput: event => {
+          round[key] = fromLocalDateTimeInput(event.target.value);
+          touch();
+          updateStatus();
+        },
+      }));
+      updateStatus();
+      return h('div', {},
+        h('div', { class: 'round-window' },
+          input('scheduleWindowStart', 'Captain scheduling opens (your local time)'),
+          input('scheduleWindowEnd', 'Captain scheduling closes (your local time)')),
+        status);
+    };
     const roundsEd = h('div', { class: 'rounds' }, rounds.map((r, i) => h('div', { class: 'rnd' },
-      h('div', {}, text(r, 'name', { maxlength: 40, 'aria-label': `${r.playoffStage ? 'Playoff stage' : 'Round'} ${i + 1} name` }),
-        r.playoffStage ? h('small', { class: 'check' }, 'Playoff stage') : null),
-      h('button', { class: 'btn del sm', type: 'button', onclick: () => {
-        const n = matches.filter(m => m.round === r.id).length;
-        if (!confirm(`Delete the round "${r.name}"?` + (n ? ` Its ${n} match(es) are kept, without a round.` : ''))) return;
-        rounds.splice(rounds.indexOf(r), 1); matches.forEach(m => { if (m.round === r.id) m.round = ''; }); touch(); draw();
-      } }, 'Delete'))));
+      h('div', { class: 'rnd-head' },
+        h('div', {}, text(r, 'name', { maxlength: 40, 'aria-label': `${r.playoffStage ? 'Playoff stage' : 'Round'} ${i + 1} name` }),
+          r.playoffStage ? h('small', { class: 'check' }, 'Playoff stage') : null),
+        h('button', { class: 'btn del sm', type: 'button', onclick: () => {
+          const n = matches.filter(m => m.round === r.id).length;
+          if (!confirm(`Delete the round "${r.name}"?` + (n ? ` Its ${n} match(es) are kept, without a round.` : ''))) return;
+          rounds.splice(rounds.indexOf(r), 1); matches.forEach(m => { if (m.round === r.id) m.round = ''; }); touch(); draw();
+        } }, 'Delete')),
+      matchSeason === 'season2' ? roundWindowFields(r) : null)));
     const groups = [...rounds.map(r => ({ id: r.id, name: r.name, playoffStage: r.playoffStage })), { id: '', name: rounds.length ? 'Matches without a round' : 'Matches' }];
     return [
       head('Matches'),
       h('p', { class: 'help' }, 'Manage fixtures and results separately for each season. Each season has its own teams, rounds, scores and goal logs; Season 1 uses the Players tab and Season 2 uses player signups.'),
       matchSeasonToggle(),
+      h('p', { class: 'help' }, 'Set a scheduling window on each Season 2 round to control when captains can choose match times. Captains only see available dates and 15-minute time slots inside that window.'),
       head('Rounds',
         h('button', { class: 'btn line sm', type: 'button', onclick: addRound }, 'Add round'),
         playoffStages.map(stage => h('button', {
@@ -3334,26 +3372,32 @@ const MHLA = (() => {
     const cards = D.badges.map(badge => {
       badge.requirements = { ...badgeRequirementDefaults, ...(badge.requirements || {}) };
       badge.requireAllStats = badge.requireAllStats !== false;
+      badge.stages = Array.isArray(badge.stages) && badge.stages.length
+        ? badge.stages.slice(0, 20)
+        : [{
+          description: badge.description || '',
+          image: badge.image || '',
+          requirements: badge.requirements,
+          requireAllStats: badge.requireAllStats,
+        }];
+      badge.stages = badge.stages.map(stage => ({
+        ...stage,
+        description: stage.description || '',
+        image: stage.image || '',
+        requirements: { ...badgeRequirementDefaults, ...(stage.requirements || {}) },
+        requireAllStats: stage.requireAllStats !== false,
+      }));
+      const syncFirstStage = () => {
+        const stage = badge.stages[0];
+        badge.description = stage.description;
+        badge.image = stage.image;
+        badge.requirements = { ...stage.requirements };
+        badge.requireAllStats = stage.requireAllStats;
+      };
+      syncFirstStage();
       badge.manualPlayerIds = Array.isArray(badge.manualPlayerIds) ? badge.manualPlayerIds : [];
       badge.playerGroupIds = Array.isArray(badge.playerGroupIds) ? badge.playerGroupIds : [];
       badge.scale = Math.max(0.1, Math.min(5, Number(badge.scale) || 1));
-      const uploadInput = h('input', {
-        type: 'file', accept: 'image/png', style: 'display:none',
-        onchange: async event => {
-          const file = event.target.files[0];
-          if (!file) return;
-          if (file.size > 8_000_000) {
-            alert('Badge image too large (max 8 MB)');
-            event.target.value = '';
-            return;
-          }
-          const url = await uploadBadge(file);
-          if (!url) return;
-          badge.image = url;
-          touch();
-          draw();
-        },
-      });
       const requirementLabels = {
         goals: 'Goals',
         volleyGoals: 'Volley goals',
@@ -3374,22 +3418,100 @@ const MHLA = (() => {
         gamesWith20Saves: 'Games with 20+ saves',
         gamesWith30Saves: 'Games with 30+ saves',
       };
-      const requirementFields = Object.entries(requirementLabels).map(([key, label]) =>
+      const stageRequirementFields = stage => Object.entries(requirementLabels).map(([key, label]) =>
         field(label, h('input', {
-          type: 'number', min: 0, max: 1000000, step: 1, value: badge.requirements[key] || 0,
+          type: 'number', min: 0, max: 1000000, step: 1, value: stage.requirements[key] || 0,
           oninput: event => {
             const value = Number(event.target.value);
             if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return;
-            badge.requirements[key] = value;
+            stage.requirements[key] = value;
+            if (stage === badge.stages[0]) syncFirstStage();
             touch();
           },
         })));
-      const requireAllStats = h('label', { class: 'checkline' }, h('input', {
-        type: 'checkbox',
-        checked: badge.requireAllStats,
-        onchange: event => { badge.requireAllStats = event.target.checked; touch(); },
-      }), 'Require all stat requirements (otherwise any one)');
-      const scaleControl = bannerScaleControl(badge.image, badge.scale, value => {
+      const stageCards = badge.stages.map((stage, index) => {
+        const uploadInput = h('input', {
+          type: 'file', accept: 'image/png', style: 'display:none',
+          onchange: async event => {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            if (file.size > 8_000_000) {
+              alert('Badge image too large (max 8 MB)');
+              return;
+            }
+            const url = await uploadBadge(file);
+            if (!url) return;
+            stage.image = url;
+            if (index === 0) syncFirstStage();
+            touch();
+            draw();
+          },
+        });
+        const requireAllStats = h('label', { class: 'checkline' }, h('input', {
+          type: 'checkbox',
+          checked: stage.requireAllStats,
+          onchange: event => {
+            stage.requireAllStats = event.target.checked;
+            if (index === 0) syncFirstStage();
+            touch();
+          },
+        }), 'Require all stat requirements (otherwise any one)');
+        return h('section', { class: 'badge-stage' },
+          h('div', { class: 'badge-stage-header' },
+            h('strong', {}, `Stage ${index + 1}`),
+            index > 0 ? h('button', {
+              class: 'btn del sm', type: 'button', onclick: () => {
+                badge.stages.splice(index, 1);
+                syncFirstStage();
+                touch();
+                draw();
+              },
+            }, 'Remove stage') : null),
+          field('Stage description', text(stage, 'description', {
+            maxlength: 240,
+            after: () => {
+              if (index === 0) syncFirstStage();
+            },
+          })),
+          h('div', { class: 'img badge-image-picker' },
+            h('span', { class: 'thumb' }, stage.image
+              ? h('img', { src: stage.image, alt: `${badge.name} stage ${index + 1} preview` })
+              : 'No image'),
+            h('div', {},
+              h('div', { class: 'f' }, 'Stage badge image', h('small', {}, 'PNG only; exactly 400×400 pixels; maximum 8 MB.')),
+              h('div', { class: 'acts', style: 'justify-content:flex-start' },
+                h('button', { class: 'btn line sm', type: 'button', onclick: () => uploadInput.click() },
+                  stage.image ? 'Replace PNG' : 'Upload PNG'),
+                stage.image ? h('button', {
+                  class: 'btn del sm', type: 'button', onclick: () => {
+                    stage.image = '';
+                    if (index === 0) syncFirstStage();
+                    touch();
+                    draw();
+                  },
+                }, 'Remove') : null),
+              uploadInput)),
+          h('div', { class: 'badge-requirements' }, stageRequirementFields(stage)),
+          requireAllStats,
+          h('p', { class: 'help', style: 'margin:0' },
+            'Requirements are lifetime totals. A later stage only unlocks after this and every earlier stage are reached.'));
+      });
+      const addStage = h('button', {
+        class: 'btn line sm', type: 'button', disabled: badge.stages.length >= 20,
+        onclick: () => {
+          if (badge.stages.length >= 20) return;
+          badge.stages.push({
+            description: '',
+            image: '',
+            requirements: { ...badgeRequirementDefaults },
+            requireAllStats: true,
+          });
+          touch();
+          draw();
+        },
+      }, 'Add stage');
+      const scaleControl = bannerScaleControl(badge.stages[0].image, badge.scale, value => {
           badge.scale = value;
           touch();
           draw();
@@ -3424,19 +3546,9 @@ const MHLA = (() => {
               D.signups.forEach(signup => { signup.badgeSlots = (signup.badgeSlots || []).map(id => id === badge.id ? '' : id); });
               touch(); draw();
             } }, 'Delete badge'))),
-        field('Description', text(badge, 'description', { maxlength: 240 })),
         bannerNotificationCampaignEditor(badge, 'badges'),
-        h('div', { class: 'img badge-image-picker' },
-          h('span', { class: 'thumb' }, badge.image ? h('img', { src: badge.image, alt: `${badge.name} badge preview` }) : 'No image'),
-          h('div', {},
-            h('div', { class: 'f' }, 'Badge image', h('small', {}, 'PNG only; exactly 400×400 pixels; maximum 8 MB.')),
-            h('div', { class: 'acts', style: 'justify-content:flex-start' },
-              h('button', { class: 'btn line sm', type: 'button', onclick: () => uploadInput.click() }, badge.image ? 'Replace PNG' : 'Upload PNG'),
-              badge.image ? h('button', { class: 'btn del sm', type: 'button', onclick: () => { badge.image = ''; touch(); draw(); } }, 'Remove') : null),
-            uploadInput)),
+        h('div', { class: 'badge-stages' }, stageCards, addStage),
         scaleControl,
-        h('div', { class: 'badge-requirements' }, requirementFields),
-        requireAllStats,
         h('p', { class: 'help', style: 'margin:0' }, 'Points use the website’s configured points formula.'),
         h('div', { class: 'badge-audiences' },
           h('label', { class: 'checkline' }, h('input', {
@@ -3451,7 +3563,7 @@ const MHLA = (() => {
             type: 'checkbox', checked: badge.season1Players,
             onchange: event => { badge.season1Players = event.target.checked; touch(); },
           }), 'Auto-grant to Season 1 players')),
-        h('p', { class: 'help', style: 'margin:0' }, 'Auto-grants bypass stat requirements; other players can still qualify by meeting them.'),
+        h('p', { class: 'help', style: 'margin:0' }, 'Manual and auto-grants unlock stage 1. Later stages unlock from their lifetime stat requirements.'),
         playerGroupRequirements(badge),
         manualAwards);
     });

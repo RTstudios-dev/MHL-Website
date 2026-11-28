@@ -469,9 +469,7 @@
         itemCard({
           title: badge.unlocked ? badge.name || 'Badge' : `${badge.name || 'Badge'} — Locked`,
           image: badge.image,
-          description: badge.unlocked
-            ? badge.description || itemRequirementsText(badge) || 'Unlocked badge.'
-            : badge.description || itemRequirementsText(badge) || 'Contact league staff.',
+          description: badge.description || '',
           selected: isEquipped,
           componentId: badge.id,
           locked: badge.unlocked === false,

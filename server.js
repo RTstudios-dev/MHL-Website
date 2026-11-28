@@ -431,6 +431,15 @@ const readRawLimited = (req, max) => new Promise((resolve, reject) => {
 const readBody = async (req, max = 1_000_000) => (await readRaw(req, max)).toString();
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, max = 9999) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, max) : 0; };
+const BADGE_REQUIREMENT_KEYS = [
+  'goals', 'volleyGoals', 'assists', 'saves', 'shots', 'goalPercentage',
+  'goalieGames', 'skaterGames', 'points', 'gamesScoredIn',
+  'gamesWith3Goals', 'gamesWith5Goals', 'gamesWith10Goals',
+  'gamesWith100PercentGoalPercentage', 'gamesWith100PercentSavePercentage',
+  'gamesWith10Saves', 'gamesWith20Saves', 'gamesWith30Saves',
+];
+const badgeRequirementsFor = requirements => Object.fromEntries(
+  BADGE_REQUIREMENT_KEYS.map(key => [key, num(requirements && requirements[key], Number.MAX_SAFE_INTEGER)]));
 const signupValues = signup => ({
   skaterValue: num(signup.skaterValue ?? signup.value, Number.MAX_SAFE_INTEGER),
   goalieValue: num(signup.goalieValue ?? signup.value, Number.MAX_SAFE_INTEGER),
@@ -438,7 +447,6 @@ const signupValues = signup => ({
 const modRosterSnapshot = data => {
   const seenSteamIds = new Set();
   const players = [];
-  const badgesById = new Map(data.badges.map(badge => [badge.id, badge]));
   const spriteCollections = {
     banner: data.bannerSprites || [],
     background: data.backgroundSprites || [],
@@ -462,6 +470,7 @@ const modRosterSnapshot = data => {
     return matchingDefault && matchingDefault.image ? matchingDefault.image : '';
   };
   for (const signup of data.signups) {
+    const badgesById = new Map(badgeCollectionFor(data, signup).map(badge => [badge.id, badge]));
     const steamId = signupSteamId(signup);
     if (!/^\d{17}$/.test(steamId)) continue;
     if (seenSteamIds.has(steamId))
@@ -491,7 +500,7 @@ const modRosterSnapshot = data => {
       unreadBannerNotificationCounts[notification.category] =
         (unreadBannerNotificationCounts[notification.category] || 0) + 1;
     }
-    const defaultBadge = data.badges.find(badge => badge.id === defaults.badge);
+    const defaultBadge = badgesById.get(defaults.badge);
     if (!selectedBadges[0] && defaultBadge && defaultBadge.image)
       selectedBadges[0] = defaultBadge.image;
     const transformOrDefault = value => ({
@@ -670,6 +679,21 @@ const validScheduleDate = value => {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
   const date = new Date(value);
   return !Number.isNaN(date.getTime()) && date.getUTCFullYear() >= 1900 && date.toISOString() === value;
+};
+const scheduleWindowForRound = round => {
+  const start = round && round.scheduleWindowStart;
+  const end = round && round.scheduleWindowEnd;
+  if (!start || !end || !validScheduleDate(start) || !validScheduleDate(end)) return null;
+  const startTime = Date.parse(start), endTime = Date.parse(end);
+  return startTime < endTime ? { start, end, startTime, endTime } : null;
+};
+const isAllowedCaptainScheduleSlot = (value, window) => {
+  if (!window || !validScheduleDate(value)) return false;
+  const time = Date.parse(value);
+  return time >= window.startTime && time <= window.endTime
+    && new Date(time).getUTCSeconds() === 0
+    && new Date(time).getUTCMilliseconds() === 0
+    && new Date(time).getUTCMinutes() % 15 === 0;
 };
 const playerBannerConfigFor = (data, signup) => {
   const config = sanitizeBannerConfig(signup.bannerConfig);
@@ -1073,12 +1097,45 @@ const automaticallyGranted = (data, signup, item) => {
     || (item.season2Players && !season1)
     || (item.playerGroupIds || []).some(groupId => isInPlayerGroup(data, signup, groupId));
 };
-const badgeIsUnlocked = (data, signup, badge) => {
-  if (!badge || !badge.image || !matchesPlayerGroupRequirements(data, signup, badge)) return false;
-  if (Array.isArray(badge.manualPlayerIds) && badge.manualPlayerIds.includes(signup.id)) return true;
-  return automaticallyGranted(data, signup, badge)
-    || statRequirementsMet(data, signup, badge.requirements, badge.requireAllStats);
+const badgeStagesFor = badge => Array.isArray(badge && badge.stages) && badge.stages.length
+  ? badge.stages
+  : [{
+    description: badge && badge.description,
+    image: badge && badge.image,
+    requirements: badge && badge.requirements,
+    requireAllStats: badge && badge.requireAllStats,
+  }];
+const badgeStageImage = (badge, stageIndex) => {
+  const stages = badgeStagesFor(badge);
+  for (let index = Math.min(stageIndex, stages.length - 1); index >= 0; index--)
+    if (stages[index].image) return stages[index].image;
+  return badge && badge.image || '';
 };
+const badgeProgressFor = (data, signup, badge) => {
+  const stages = badgeStagesFor(badge);
+  const firstStage = stages[0];
+  if (!badge || !firstStage || !badgeStageImage(badge, 0)
+      || !matchesPlayerGroupRequirements(data, signup, badge))
+    return { unlocked: false, stageIndex: 0 };
+  const manuallyGranted = Array.isArray(badge.manualPlayerIds)
+    && badge.manualPlayerIds.includes(signup.id);
+  const firstStageUnlocked = manuallyGranted
+    || automaticallyGranted(data, signup, badge)
+    || statRequirementsMet(data, signup, firstStage.requirements, firstStage.requireAllStats);
+  if (!firstStageUnlocked) return { unlocked: false, stageIndex: 0 };
+  let stageIndex = 0;
+  for (let index = 1; index < stages.length; index++) {
+    const stage = stages[index];
+    const hasRequirements = BADGE_REQUIREMENT_KEYS.some(key =>
+      num(stage.requirements && stage.requirements[key], Number.MAX_SAFE_INTEGER) > 0);
+    if (!hasRequirements
+        || !statRequirementsMet(data, signup, stage.requirements, stage.requireAllStats))
+      break;
+    stageIndex = index;
+  }
+  return { unlocked: true, stageIndex };
+};
+const badgeIsUnlocked = (data, signup, badge) => badgeProgressFor(data, signup, badge).unlocked;
 const poseIsUnlocked = (data, signup, pose) => {
   if (!pose || !matchesPlayerGroupRequirements(data, signup, pose)) return false;
   if (Array.isArray(pose.manualPlayerIds) && pose.manualPlayerIds.includes(signup.id)) return true;
@@ -1189,20 +1246,27 @@ const bannerStatRankings = (data, currentSignup) => {
   return rankings;
 };
 const badgeCollectionFor = (data, signup) => data.badges
-  .filter(badge => badge.image)
-  .map(badge => ({
-    id: badge.id,
-    name: badge.name,
-    description: badge.description,
-    image: badge.image,
-    scale: badge.scale,
-    unlocked: badgeIsUnlocked(data, signup, badge),
-    requirements: badge.requirements,
-    requireAllStats: badge.requireAllStats !== false,
-    allPlayers: badge.allPlayers,
-    season1Players: badge.season1Players,
-    season2Players: badge.season2Players,
-  }));
+  .filter(badge => badgeStageImage(badge, badgeStagesFor(badge).length - 1))
+  .map(badge => {
+    const progress = badgeProgressFor(data, signup, badge);
+    const stages = badgeStagesFor(badge);
+    const stage = stages[progress.stageIndex] || stages[0];
+    return {
+      id: badge.id,
+      name: badge.name,
+      description: stage.description || '',
+      image: badgeStageImage(badge, progress.stageIndex),
+      scale: badge.scale,
+      unlocked: progress.unlocked,
+      stage: progress.stageIndex + 1,
+      stageCount: stages.length,
+      requirements: stage.requirements,
+      requireAllStats: stage.requireAllStats !== false,
+      allPlayers: badge.allPlayers,
+      season1Players: badge.season1Players,
+      season2Players: badge.season2Players,
+    };
+  });
 const playerBannerSpriteFor = (data, signup, sprite) => ({
   id: sprite.id,
   name: sprite.name,
@@ -1427,6 +1491,10 @@ function sanitize(d) {
       id: str(r.id, 40) || crypto.randomUUID(),
       name,
       playoffStage: normalizePlayoffStage({ ...r, name }),
+      scheduleWindowStart: r.scheduleWindowStart && validScheduleDate(r.scheduleWindowStart)
+        ? r.scheduleWindowStart : '',
+      scheduleWindowEnd: r.scheduleWindowEnd && validScheduleDate(r.scheduleWindowEnd)
+        ? r.scheduleWindowEnd : '',
     };
   });
   const rounds = normalizeRounds(d.rounds);
@@ -1561,39 +1629,35 @@ function sanitize(d) {
       .slice(0, 5000)
       .map(value => str(value, 40))
       .filter(value => signupIds.has(value) && !manualIds.has(value) && manualIds.add(value));
-    const requirements = source.requirements && typeof source.requirements === 'object'
-      ? source.requirements
-      : {};
+    const legacyStage = {
+      description: source.description,
+      image: source.image,
+      requirements: source.requirements,
+      requireAllStats: source.requireAllStats,
+    };
+    const sourceStages = Array.isArray(source.stages) && source.stages.length
+      ? source.stages.slice(0, 20)
+      : [legacyStage];
+    const stages = sourceStages.map(stageSource => {
+      const stage = stageSource && typeof stageSource === 'object' ? stageSource : {};
+      return {
+        description: str(stage.description, 240),
+        image: okBadgeImage(stage.image) ? stage.image : '',
+        requirements: badgeRequirementsFor(stage.requirements),
+        requireAllStats: stage.requireAllStats !== false,
+      };
+    });
+    const firstStage = stages[0];
     return {
       id,
       name: str(source.name, 80) || 'Badge',
-      description: str(source.description, 240),
+      description: firstStage.description,
       ...sanitizeBannerItemNotification(source),
-      image: okBadgeImage(source.image) ? source.image : '',
+      image: firstStage.image,
       scale: Math.max(0.1, Math.min(5, Number.isFinite(Number(source.scale)) ? Number(source.scale) : 1)),
-      requirements: {
-        goals: num(requirements.goals, Number.MAX_SAFE_INTEGER),
-        volleyGoals: num(requirements.volleyGoals, Number.MAX_SAFE_INTEGER),
-        assists: num(requirements.assists, Number.MAX_SAFE_INTEGER),
-        saves: num(requirements.saves, Number.MAX_SAFE_INTEGER),
-        shots: num(requirements.shots, Number.MAX_SAFE_INTEGER),
-        goalPercentage: num(requirements.goalPercentage, Number.MAX_SAFE_INTEGER),
-        goalieGames: num(requirements.goalieGames, Number.MAX_SAFE_INTEGER),
-        skaterGames: num(requirements.skaterGames, Number.MAX_SAFE_INTEGER),
-        points: num(requirements.points, Number.MAX_SAFE_INTEGER),
-        gamesScoredIn: num(requirements.gamesScoredIn, Number.MAX_SAFE_INTEGER),
-        gamesWith3Goals: num(requirements.gamesWith3Goals, Number.MAX_SAFE_INTEGER),
-        gamesWith5Goals: num(requirements.gamesWith5Goals, Number.MAX_SAFE_INTEGER),
-        gamesWith10Goals: num(requirements.gamesWith10Goals, Number.MAX_SAFE_INTEGER),
-        gamesWith100PercentGoalPercentage: num(
-          requirements.gamesWith100PercentGoalPercentage, Number.MAX_SAFE_INTEGER),
-        gamesWith100PercentSavePercentage: num(
-          requirements.gamesWith100PercentSavePercentage, Number.MAX_SAFE_INTEGER),
-        gamesWith10Saves: num(requirements.gamesWith10Saves, Number.MAX_SAFE_INTEGER),
-        gamesWith20Saves: num(requirements.gamesWith20Saves, Number.MAX_SAFE_INTEGER),
-        gamesWith30Saves: num(requirements.gamesWith30Saves, Number.MAX_SAFE_INTEGER),
-      },
-      requireAllStats: source.requireAllStats !== false,
+      requirements: firstStage.requirements,
+      requireAllStats: firstStage.requireAllStats,
+      stages,
       allPlayers: !!source.allPlayers,
       season1Players: !!source.season1Players,
       season2Players: !!source.season2Players,
@@ -2805,7 +2869,9 @@ const server = http.createServer(async (req, res) => {
         .map(match => ({
           id: match.id,
           date: match.date,
-          round: (roundsById.get(match.round) || {}).name || 'Match',
+         round: (roundsById.get(match.round) || {}).name || 'Match',
+         scheduleWindowStart: (roundsById.get(match.round) || {}).scheduleWindowStart || '',
+         scheduleWindowEnd: (roundsById.get(match.round) || {}).scheduleWindowEnd || '',
           teamA: (teamsById.get(match.a) || {}).name || 'Unknown team',
           teamB: (teamsById.get(match.b) || {}).name || 'Unknown team',
         }));
@@ -2829,13 +2895,19 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: 'Choose a valid match and date.' });
       }
       const date = changes.date.trim();
-      if (!validScheduleDate(date))
+      if (!date || !validScheduleDate(date))
         return send(res, 400, { error: 'Enter a valid date and time.' });
       const match = data.season2Matches.find(item => item.id === changes.matchId);
       if (!match || (match.a !== team.id && match.b !== team.id))
         return send(res, 404, { error: 'That match is not on your team schedule.' });
       if (matchSeriesComplete(match, data.season2Rounds))
         return send(res, 409, { error: 'Completed matches can no longer be rescheduled.' });
+      const round = data.season2Rounds.find(item => item.id === match.round);
+      const scheduleWindow = scheduleWindowForRound(round);
+      if (!scheduleWindow)
+        return send(res, 409, { error: 'The admin has not set a valid scheduling window for this round.' });
+      if (!isAllowedCaptainScheduleSlot(date, scheduleWindow))
+        return send(res, 400, { error: 'Choose a quarter-hour time within this round’s scheduling window.' });
       match.date = date;
       writeData(data);
       return send(res, 200, { ok: true, date });
@@ -3237,6 +3309,10 @@ const server = http.createServer(async (req, res) => {
       });
       data.activePlayerCount = connectedSteamAccounts.size;
       attachTrackedStats(data);
+      data.players = data.players.map(player => {
+        const signup = signupById.get(player.signupId);
+        return signup ? { ...player, badges: badgeCollectionFor(data, signup) } : player;
+      });
       if (!isAdmin(req)) {
         const hiddenSignupIds = new Set(data.playerListExclusions || []);
         data.players = data.players.filter(player => !hiddenSignupIds.has(player.signupId));

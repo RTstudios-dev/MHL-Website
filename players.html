@@ -142,6 +142,7 @@
   };
   const showBannerHover = (player, event) => {
     if (!player) return;
+    const rosterPlayer = (D.players || []).find(item => item.signupId === player.id);
     const config = player.bannerConfig && typeof player.bannerConfig === 'object'
       ? player.bannerConfig : {};
     const preview = {
@@ -149,7 +150,9 @@
       bannerConfig: config,
       bannerDefaults: D.bannerDefaults || {},
       bannerLayers: D.bannerLayers || [],
-      badges: (D.badges || []).map(badge => ({ ...badge, unlocked: true })),
+      badges: rosterPlayer && Array.isArray(rosterPlayer.badges)
+        ? rosterPlayer.badges
+        : (D.badges || []).map(badge => ({ ...badge, unlocked: true })),
       badgeSlots: config.badgeSlots || player.badgeSlots || ['', '', ''],
       backgroundSprites: D.backgroundSprites || [],
       helmetSprites: D.helmetSprites || [],
