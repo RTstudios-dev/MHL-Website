@@ -1224,10 +1224,15 @@ const badgeCollectionFor = (data, signup) => data.badges
     const progress = badgeProgressFor(data, signup, badge);
     const stages = badgeStagesFor(badge);
     const stage = stages[progress.stageIndex] || stages[0];
+    const description = !progress.unlocked
+      ? stage.description || ''
+      : progress.stageIndex < stages.length - 1
+        ? stages[progress.stageIndex + 1].description || ''
+        : badge.finalDescription || stage.description || '';
     return {
       id: badge.id,
       name: badge.name,
-      description: stage.description || '',
+      description,
       image: badgeStageImage(badge, progress.stageIndex),
       scale: badge.scale,
       unlocked: progress.unlocked,
@@ -1625,6 +1630,7 @@ function sanitize(d) {
       id,
       name: str(source.name, 80) || 'Badge',
       description: firstStage.description,
+      finalDescription: str(source.finalDescription, 240),
       ...sanitizeBannerItemNotification(source),
       image: firstStage.image,
       scale: Math.max(0.1, Math.min(5, Number.isFinite(Number(source.scale)) ? Number(source.scale) : 1)),

@@ -3371,7 +3371,7 @@ const MHLA = (() => {
     };
     const add = h('button', { class: 'btn sm', type: 'button', onclick: () => {
       D.badges.push({
-        id: uid(), name: 'New badge', description: '', image: '',
+        id: uid(), name: 'New badge', description: '', finalDescription: '', image: '',
         scale: 1,
         requirements: { ...badgeRequirementDefaults },
         requireAllStats: true,
@@ -3382,6 +3382,7 @@ const MHLA = (() => {
     const cards = D.badges.map(badge => {
       badge.requirements = { ...badgeRequirementDefaults, ...(badge.requirements || {}) };
       badge.requireAllStats = badge.requireAllStats !== false;
+      badge.finalDescription = badge.finalDescription || '';
       badge.stages = Array.isArray(badge.stages) && badge.stages.length
         ? badge.stages.slice(0, 20)
         : [{
@@ -3483,7 +3484,9 @@ const MHLA = (() => {
             after: () => {
               if (index === 0) syncFirstStage();
             },
-          })),
+          }), index === 0
+            ? 'Shown while the badge is locked; after a stage is earned, the next stage description is shown.'
+            : 'Shown while the previous stage is owned; final-stage owners see the badge-level final description.'),
           h('div', { class: 'img badge-image-picker' },
             h('span', { class: 'thumb' }, stage.image
               ? h('img', { src: stage.image, alt: `${badge.name} stage ${index + 1} preview` })
@@ -3556,6 +3559,8 @@ const MHLA = (() => {
               D.signups.forEach(signup => { signup.badgeSlots = (signup.badgeSlots || []).map(id => id === badge.id ? '' : id); });
               touch(); draw();
             } }, 'Delete badge'))),
+        field('Final stage description', text(badge, 'finalDescription', { maxlength: 240 }),
+          'Shown when a player owns the final stage. For a single-stage badge, shown when it is unlocked.'),
         bannerNotificationCampaignEditor(badge, 'badges'),
         h('div', { class: 'badge-stages' }, stageCards, addStage),
         scaleControl,
