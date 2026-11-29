@@ -147,7 +147,7 @@
         if (notification.poseId) query.set('pose', notification.poseId);
       }
       link.href = `/player-banner?${query.toString()}`;
-      link.textContent = notification.campaignId
+      link.textContent = notification.campaignId || notification.kind === 'badge-stage'
         ? notification.title
         : `${categories[notification.category] || 'Component'} unlocked: ${notification.title}`;
       if (!notification.read) {

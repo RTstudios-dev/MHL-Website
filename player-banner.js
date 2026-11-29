@@ -208,12 +208,18 @@
         image.dataset.layerKey = `badge-slot:${index}`;
         image.style.zIndex = '200';
         const frameSize = badgeFrameSize * transform.scale;
-        const imageSize = badgeImageSize * badgeScale;
-        image.style.left = `${transform.x + (frameSize - imageSize) / 2}px`;
-        image.style.top = `${transform.y + (frameSize - imageSize) / 2}px`;
-        image.style.width = `${imageSize}px`;
-        image.style.height = `${imageSize}px`;
+        const sizeBadge = () => {
+          if (!image.naturalWidth || !image.naturalHeight) return;
+          const imageWidth = image.naturalWidth * badgeScale;
+          const imageHeight = image.naturalHeight * badgeScale;
+          image.style.left = `${transform.x + (frameSize - imageWidth) / 2}px`;
+          image.style.top = `${transform.y + (frameSize - imageHeight) / 2}px`;
+          image.style.width = `${imageWidth}px`;
+          image.style.height = `${imageHeight}px`;
+        };
+        image.addEventListener('load', sizeBadge);
         canvas.append(image);
+        if (image.complete && image.naturalWidth) sizeBadge();
       }
       if (targeting === 'badges') {
         const target = document.createElement('button');

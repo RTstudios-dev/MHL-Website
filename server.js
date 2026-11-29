@@ -1364,6 +1364,7 @@ const sanitizeBannerNotificationState = value => {
         category,
         componentId,
         title,
+        kind: notification.kind === 'badge-stage' ? 'badge-stage' : '',
         description: String(notification.description ?? '').trim().slice(0, 500),
         campaignId: str(notification.campaignId, 40),
         poseId: str(notification.poseId, 40),
@@ -1375,9 +1376,19 @@ const sanitizeBannerNotificationState = value => {
     .slice(-MAX_OBSERVED_BANNER_UNLOCKS)
     .map(value => str(value, 80))
     .filter(Boolean))];
+  const observedBadgeStages = {};
+  if (state.observedBadgeStages && typeof state.observedBadgeStages === 'object'
+      && !Array.isArray(state.observedBadgeStages)) {
+    Object.entries(state.observedBadgeStages).slice(-MAX_OBSERVED_BANNER_UNLOCKS).forEach(([id, stage]) => {
+      const badgeId = str(id, 40);
+      if (badgeId && Number.isSafeInteger(stage) && stage >= 0 && stage <= 20)
+        observedBadgeStages[badgeId] = stage;
+    });
+  }
   return {
     initialized: state.initialized === true,
     observedUnlocks,
+    observedBadgeStages,
     notifications,
   };
 };
@@ -1419,6 +1430,41 @@ const deliverBannerCampaignsForSignup = (data, signup, components = unlockedBann
     const campaign = bannerNotificationCampaignFor(data, component);
     if (campaign && appendBannerCampaignNotification(signup, component, campaign))
       changed = true;
+  }
+  return changed;
+};
+const recordBadgeStageUnlocksForSignup = (data, signup, notify) => {
+  const state = signup.bannerNotificationState;
+  const observed = new Set(state.observedUnlocks);
+  let changed = false;
+  for (const badge of data.badges || []) {
+    const progress = badgeProgressFor(data, signup, badge);
+    if (!progress.unlocked) continue;
+    const previousStage = Math.max(
+      state.observedBadgeStages[badge.id] || 0,
+      observed.has(`badges:${badge.id}`) ? 1 : 0,
+    );
+    const currentStage = progress.stageIndex + 1;
+    if (currentStage <= previousStage) continue;
+    if (notify) {
+      for (let stage = previousStage + 1; stage <= currentStage; stage++) {
+        state.notifications.push({
+          id: crypto.randomUUID(),
+          category: 'badges',
+          componentId: badge.id,
+          title: `You unlocked a new stage of ${badge.name}`,
+          kind: 'badge-stage',
+          description: '',
+          campaignId: '',
+          poseId: '',
+          createdAt: new Date().toISOString(),
+          read: false,
+        });
+        state.notifications = state.notifications.slice(-MAX_BANNER_NOTIFICATIONS);
+      }
+    }
+    state.observedBadgeStages[badge.id] = currentStage;
+    changed = true;
   }
   return changed;
 };
@@ -2978,9 +3024,12 @@ const server = http.createServer(async (req, res) => {
         unlocked.forEach(component => observed.add(component.key));
         state.initialized = true;
         changed = true;
+        state.observedUnlocks = [...observed].slice(-MAX_OBSERVED_BANNER_UNLOCKS);
+        changed = recordBadgeStageUnlocksForSignup(data, signup, false) || changed;
+      } else {
+        changed = recordBadgeStageUnlocksForSignup(data, signup, true) || changed;
       }
       if (changed) {
-        state.observedUnlocks = [...observed].slice(-MAX_OBSERVED_BANNER_UNLOCKS);
         writeData(data);
       }
       return send(res, 200, {

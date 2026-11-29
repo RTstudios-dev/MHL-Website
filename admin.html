@@ -420,9 +420,13 @@ const MHLA = (() => {
       input.value = input.type === 'range' ? String(Math.round(value * 100)) : scaleString(value);
     });
   };
-  const bannerScaleControl = (image, scale, onScaleChange, scaleKey) => {
+  const bannerScaleControl = (image, scale, onScaleChange, scaleKey, badgePreview = false) => {
     let numberInput;
-    const previewImage = image ? h('img', { src: image, alt: '', style: `--asset-scale:${scale}` }) : null;
+    const badgeScaleRatio = 184 / 400;
+    const previewScale = badgePreview
+      ? badgeScaleRatio * Math.max(0.1, Math.min(5, (Number(scale) || 1) / badgeScaleRatio))
+      : scale;
+    const previewImage = image ? h('img', { src: image, alt: '', style: `--asset-scale:${previewScale}` }) : null;
     if (previewImage) {
       const sizePreviewImage = () => {
         if (!previewImage.naturalWidth || !previewImage.naturalHeight) return;
@@ -2445,18 +2449,24 @@ const MHLA = (() => {
         const scale = badgeScaleRatio * Math.max(0.1, Math.min(5,
           (Number(defaultBadge.scale) || 1) * (transform.scale / badgeScaleRatio)));
         const frameSize = 500 * transform.scale;
-        const imageSize = 400 * scale;
         const badge = h('img', {
           src: defaultBadge.image,
           alt: '',
           class: 'banner-layer-item',
           style: `z-index:${showEditorGuides ? 199 : 200}`,
         });
-        badge.style.width = `${imageSize}px`;
-        badge.style.height = `${imageSize}px`;
-        badge.style.left = `${transform.x + (frameSize - imageSize) / 2}px`;
-        badge.style.top = `${transform.y + (frameSize - imageSize) / 2}px`;
+        const sizeBadge = () => {
+          if (!badge.naturalWidth || !badge.naturalHeight) return;
+          const imageWidth = badge.naturalWidth * scale;
+          const imageHeight = badge.naturalHeight * scale;
+          badge.style.width = `${imageWidth}px`;
+          badge.style.height = `${imageHeight}px`;
+          badge.style.left = `${transform.x + (frameSize - imageWidth) / 2}px`;
+          badge.style.top = `${transform.y + (frameSize - imageHeight) / 2}px`;
+        };
+        badge.addEventListener('load', sizeBadge);
         canvas.append(badge);
+        if (badge.complete && badge.naturalWidth) sizeBadge();
       }
 
       if (showEditorGuides) {
@@ -3528,7 +3538,7 @@ const MHLA = (() => {
           badge.scale = value;
           touch();
           draw();
-        }, `badge:${badge.id}`);
+        }, `badge:${badge.id}`, true);
       const manualAwards = h('details', { class: 'manual-badge-awards' },
         h('summary', {}, `Manual awards (${badge.manualPlayerIds.length})`),
         D.signups.length ? h('div', {}, D.signups.map(signup => h('label', { class: 'checkline' },
