@@ -25,6 +25,9 @@
   let targetIds = new Set();
   let offeredIds = new Set();
   let targetSearch = '';
+  let offeredSearch = '';
+  let targetSearchOpen = false;
+  let offeredSearchOpen = false;
   let tradeMessage = '';
 
   const esc = MHL.esc;
@@ -43,6 +46,80 @@
     }
   };
   const playerPrice = player => Math.max(Number(player.skaterValue) || 0, Number(player.goalieValue) || 0);
+  const playerResultButton = (player, teamName = '') => {
+    const name = player.name || 'Unnamed player';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'transfer-player-result';
+    button.setAttribute('role', 'listitem');
+    button.innerHTML = `<span class="home-player-result-avatar" aria-hidden="true">
+      ${player.photo
+        ? `<img src="${esc(player.photo)}" alt="" loading="lazy"><span class="home-player-result-initial" hidden>${esc(name.slice(0, 1).toUpperCase())}</span>`
+        : `<span class="home-player-result-initial">${esc(name.slice(0, 1).toUpperCase())}</span>`}
+    </span>
+    <span class="home-player-result-text">
+      <strong>${esc(name)}</strong>
+      <small>Discord: ${esc(player.discord || 'username unavailable')}</small>
+      ${teamName ? `<small>Team: ${esc(teamName)}</small>` : ''}
+    </span>`;
+    const image = button.querySelector('.home-player-result-avatar img');
+    if (image) image.addEventListener('error', () => {
+      image.hidden = true;
+      image.nextElementSibling.hidden = false;
+    }, { once: true });
+    return button;
+  };
+  const appendSelectedPlayers = (container, title, players, onRemove) => {
+    const section = document.createElement('section');
+    section.className = 'transfer-selected-group';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    section.append(heading);
+    if (!players.length) {
+      const empty = document.createElement('p');
+      empty.className = 'help';
+      empty.textContent = 'No players selected.';
+      section.append(empty);
+    } else {
+      const list = document.createElement('div');
+      list.className = 'transfer-selected-players';
+      players.forEach(player => {
+        const row = document.createElement('div');
+        row.className = 'transfer-selected-player';
+        const button = playerResultButton(player);
+        button.disabled = true;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn line sm';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', `Remove ${player.name} from ${title}`);
+        remove.onclick = () => onRemove(player.id);
+        row.append(button, remove);
+        list.append(row);
+      });
+      section.append(list);
+    }
+    container.append(section);
+  };
+  const renderPlayerDropdown = (results, players, query, onSelect) => {
+    results.replaceChildren();
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const matches = players.filter(player => !normalizedQuery
+      || [player.name, player.discord, player.position, player.teamName]
+        .some(value => String(value || '').toLocaleLowerCase().includes(normalizedQuery)));
+    if (!matches.length) {
+      const empty = document.createElement('div');
+      empty.className = 'home-player-search-empty';
+      empty.textContent = players.length ? 'No players match your search.' : 'No players are available.';
+      results.append(empty);
+      return;
+    }
+    matches.forEach(player => {
+      const button = playerResultButton(player, player.teamName);
+      button.onclick = () => onSelect(player);
+      results.append(button);
+    });
+  };
   const calculateTradeValidity = () => {
     if (!targetTeamId || !targetIds.size || !offeredIds.size) return { valid: false, text: 'Select requested players and offered players.' };
     const targetTeam = state.teams.find(team => team.id === targetTeamId);
@@ -60,30 +137,27 @@
   };
   const renderTrade = () => {
     const targetTeam = state.teams.find(team => team.id === targetTeamId);
-    const searchPool = targetTeam ? targetTeam.players : state.teams.flatMap(team =>
-      team.id === state.team.id ? [] : team.players.map(player => ({ ...player, teamName: team.name })));
-    const query = targetSearch.trim().toLowerCase();
-    const matches = searchPool.filter(player =>
-      (!query || player.name.toLowerCase().includes(query)) &&
-      (targetTeam ? player.teamId === targetTeamId : true));
-    const targetOptions = matches.map(player => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'transfer-search-player';
-      button.innerHTML = `<strong>${esc(player.name)}</strong><span>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)}${targetTeam ? '' : ` · ${esc(player.teamName || '')}`}</span>`;
-      button.onclick = () => {
-        if (!targetTeam) targetTeamId = player.teamId;
-        targetIds.add(player.id);
-        targetSearch = '';
-        render();
-      };
-      return button;
-    });
+    const targetPlayers = targetTeam
+      ? targetTeam.players.map(player => ({ ...player, teamName: targetTeam.name }))
+      : state.teams.flatMap(team => team.id === state.team.id ? [] : team.players.map(player => ({
+        ...player,
+        teamName: team.name,
+      })));
     const validity = calculateTradeValidity();
     const section = document.createElement('section');
     section.className = 'transfer-panel transfer-builder';
     section.innerHTML = `<div class="transfer-panel-heading"><h2>Add trade request</h2><button type="button" class="btn line sm" data-close-trade>Close</button></div>`;
-    section.querySelector('[data-close-trade]').onclick = () => { tradeOpen = false; targetTeamId = ''; targetIds.clear(); offeredIds.clear(); targetSearch = ''; render(); };
+    section.querySelector('[data-close-trade]').onclick = () => {
+      tradeOpen = false;
+      targetTeamId = '';
+      targetIds.clear();
+      offeredIds.clear();
+      targetSearch = '';
+      offeredSearch = '';
+      targetSearchOpen = false;
+      offeredSearchOpen = false;
+      render();
+    };
     const search = document.createElement('label');
     search.className = 'transfer-search';
     search.innerHTML = targetTeam
@@ -93,59 +167,139 @@
     input.type = 'search';
     input.placeholder = targetTeam ? 'Search this team...' : 'Search all players...';
     input.value = targetSearch;
-    input.oninput = event => { targetSearch = event.target.value; renderTradeSearchResults(searchResults, searchPool, () => render()); };
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', targetTeam
+      ? `Search ${targetTeam.name} players to request`
+      : 'Search players to request');
+    input.setAttribute('aria-controls', 'transferRequestedPlayersResults');
+    input.setAttribute('aria-expanded', String(targetSearchOpen));
     search.append(input);
-    section.append(search);
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'transfer-search-wrap';
+    searchWrap.append(search);
     const searchResults = document.createElement('div');
-    searchResults.className = 'transfer-search-results';
-    section.append(searchResults);
-    const updateSearchResults = () => {
-      searchResults.replaceChildren();
-      const query = targetSearch.trim().toLowerCase();
-      const pool = targetTeam ? targetTeam.players : state.teams.flatMap(team =>
-        team.id === state.team.id ? [] : team.players.map(player => ({ ...player, teamName: team.name, teamId: team.id })));
-      pool.filter(player => !targetIds.has(player.id) && (!query || player.name.toLowerCase().includes(query))).forEach(player => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'transfer-search-player';
-        button.innerHTML = `<strong>${esc(player.name)}</strong><span>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)} · ${esc(player.teamName || targetTeam.name)}</span>`;
-        button.onclick = () => {
-          if (!targetTeam) targetTeamId = player.teamId;
-          targetIds.add(player.id);
-          targetSearch = '';
-          render();
-        };
-        searchResults.append(button);
-      });
+    searchResults.className = 'home-player-search-results transfer-player-dropdown';
+    searchResults.id = 'transferRequestedPlayersResults';
+    searchResults.setAttribute('role', 'list');
+    searchResults.hidden = !targetSearchOpen;
+    searchWrap.append(searchResults);
+    const updateTargetResults = () => renderPlayerDropdown(
+      searchResults,
+      targetPlayers.filter(player => !targetIds.has(player.id)),
+      targetSearch,
+      player => {
+        if (!targetTeam) targetTeamId = player.teamId;
+        targetIds.add(player.id);
+        targetSearch = '';
+        targetSearchOpen = false;
+        render();
+      },
+    );
+    input.onfocus = () => {
+      targetSearchOpen = true;
+      input.setAttribute('aria-expanded', 'true');
+      searchResults.hidden = false;
+      updateTargetResults();
     };
-    updateSearchResults();
-    if (targetTeam) {
-      const selected = document.createElement('div');
-      selected.className = 'transfer-selected';
-      targetIds.forEach(id => {
-        const player = targetTeam.players.find(item => item.id === id);
-        if (!player) return;
-        const chip = document.createElement('span');
-        chip.innerHTML = `<strong>${esc(player.name)}</strong><button type="button" aria-label="Remove ${esc(player.name)}">×</button>`;
-        chip.querySelector('button').onclick = () => { targetIds.delete(id); if (!targetIds.size) targetTeamId = ''; render(); };
-        selected.append(chip);
-      });
-      section.append(selected);
-      const offers = document.createElement('div');
-      offers.className = 'transfer-offers';
-      offers.innerHTML = `<h3>Players you are willing to offer</h3>`;
-      state.roster.forEach(player => {
-        const label = document.createElement('label');
-        label.className = 'transfer-offer';
-        label.innerHTML = `<input type="checkbox" ${offeredIds.has(player.id) ? 'checked' : ''}> <span><strong>${esc(player.name)}</strong><small>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)}</small></span>`;
-        label.querySelector('input').onchange = event => {
-          if (event.target.checked) offeredIds.add(player.id); else offeredIds.delete(player.id);
-          render();
-        };
-        offers.append(label);
-      });
-      section.append(offers);
-    }
+    input.oninput = event => {
+      targetSearch = event.target.value;
+      targetSearchOpen = true;
+      input.setAttribute('aria-expanded', 'true');
+      searchResults.hidden = false;
+      updateTargetResults();
+    };
+    input.onblur = () => window.setTimeout(() => {
+      targetSearchOpen = false;
+      input.setAttribute('aria-expanded', 'false');
+      searchResults.hidden = true;
+    }, 120);
+    input.onkeydown = event => {
+      if (event.key === 'Escape') {
+        targetSearchOpen = false;
+        input.setAttribute('aria-expanded', 'false');
+        searchResults.hidden = true;
+      }
+    };
+    searchResults.onmousedown = event => {
+      if (event.target.closest('button')) event.preventDefault();
+    };
+    updateTargetResults();
+    section.append(searchWrap);
+    const requestedPlayers = targetTeam
+      ? targetTeam.players.filter(player => targetIds.has(player.id))
+      : [];
+    appendSelectedPlayers(section, 'Requested Players', requestedPlayers, id => {
+      targetIds.delete(id);
+      if (!targetIds.size) targetTeamId = '';
+      render();
+    });
+
+    const offeredSearchLabel = document.createElement('label');
+    offeredSearchLabel.className = 'transfer-search';
+    offeredSearchLabel.innerHTML = '<span>Search your players to offer</span>';
+    const offeredInput = document.createElement('input');
+    offeredInput.type = 'search';
+    offeredInput.placeholder = 'Search your team...';
+    offeredInput.value = offeredSearch;
+    offeredInput.autocomplete = 'off';
+    offeredInput.setAttribute('aria-label', 'Search your players to offer');
+    offeredInput.setAttribute('aria-controls', 'transferOfferedPlayersResults');
+    offeredInput.setAttribute('aria-expanded', String(offeredSearchOpen));
+    offeredSearchLabel.append(offeredInput);
+    const offeredSearchWrap = document.createElement('div');
+    offeredSearchWrap.className = 'transfer-search-wrap';
+    offeredSearchWrap.append(offeredSearchLabel);
+    const offeredResults = document.createElement('div');
+    offeredResults.className = 'home-player-search-results transfer-player-dropdown';
+    offeredResults.id = 'transferOfferedPlayersResults';
+    offeredResults.setAttribute('role', 'list');
+    offeredResults.hidden = !offeredSearchOpen;
+    offeredSearchWrap.append(offeredResults);
+    const updateOfferedResults = () => renderPlayerDropdown(
+      offeredResults,
+      state.roster.filter(player => !offeredIds.has(player.id)),
+      offeredSearch,
+      player => {
+        offeredIds.add(player.id);
+        offeredSearch = '';
+        offeredSearchOpen = false;
+        render();
+      },
+    );
+    offeredInput.onfocus = () => {
+      offeredSearchOpen = true;
+      offeredInput.setAttribute('aria-expanded', 'true');
+      offeredResults.hidden = false;
+      updateOfferedResults();
+    };
+    offeredInput.oninput = event => {
+      offeredSearch = event.target.value;
+      offeredSearchOpen = true;
+      offeredInput.setAttribute('aria-expanded', 'true');
+      offeredResults.hidden = false;
+      updateOfferedResults();
+    };
+    offeredInput.onblur = () => window.setTimeout(() => {
+      offeredSearchOpen = false;
+      offeredInput.setAttribute('aria-expanded', 'false');
+      offeredResults.hidden = true;
+    }, 120);
+    offeredInput.onkeydown = event => {
+      if (event.key === 'Escape') {
+        offeredSearchOpen = false;
+        offeredInput.setAttribute('aria-expanded', 'false');
+        offeredResults.hidden = true;
+      }
+    };
+    offeredResults.onmousedown = event => {
+      if (event.target.closest('button')) event.preventDefault();
+    };
+    updateOfferedResults();
+    section.append(offeredSearchWrap);
+    appendSelectedPlayers(section, 'Offered Players',
+      state.roster.filter(player => offeredIds.has(player.id)),
+      id => { offeredIds.delete(id); render(); });
+
     const message = document.createElement('label');
     message.className = 'transfer-message';
     message.innerHTML = '<span>Message to the captain (optional)</span>';
@@ -169,7 +323,8 @@
       send.textContent = 'Pending';
       try {
         await api('/api/captain/transfers/trade', { method: 'POST', body: JSON.stringify({ targetPlayerIds: [...targetIds], offeredPlayerIds: [...offeredIds], message: tradeMessage }) });
-        tradeOpen = false; targetTeamId = ''; targetIds.clear(); offeredIds.clear(); tradeMessage = ''; await load();
+        tradeOpen = false; targetTeamId = ''; targetIds.clear(); offeredIds.clear(); targetSearch = ''; offeredSearch = '';
+        targetSearchOpen = false; offeredSearchOpen = false; tradeMessage = ''; await load();
       } catch (error) { alert(error.message); send.disabled = false; send.textContent = 'Send request'; }
     };
     section.append(send);

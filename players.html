@@ -54,16 +54,33 @@
       <label for="statSelect">Sort by
         <select id="statSelect">
           <option value="p">Points</option>
+          <option value="gamesPlayed">Games played</option>
           <option value="w">Wins</option>
+          <option value="l">Losses</option>
           <option value="g">Goals</option>
           <option value="vg">Volley Goals</option>
-          <option value="s">Saves</option>
           <option value="a">Assists</option>
+          <option value="s">Saves</option>
+          <option value="stickSaves">Stick saves</option>
+          <option value="bodySaves">Body saves</option>
+          <option value="passes">Passes</option>
           <option value="shots">Shots</option>
-          <option value="goalPercentage">Goal Percentage</option>
-          <option value="goalieGames">Goalie Games</option>
-          <option value="skaterGames">Skater Games</option>
-          <option value="goalPerfectGames">Games With 100% Goal Percentage</option>
+          <option value="goalPercentage">Goal %</option>
+          <option value="goalieGames">Goalie games</option>
+          <option value="skaterGames">Skater games</option>
+          <option value="goalsPerGame">Goals per game</option>
+          <option value="assistsPerGame">Assists per game</option>
+          <option value="savesPerGame">Saves per game</option>
+          <option value="averageSavePercentagePerGame">Average save % per game</option>
+          <option value="gamesScoredIn">Games scored in</option>
+          <option value="gamesWith3Goals">3+ goal games</option>
+          <option value="gamesWith5Goals">5+ goal games</option>
+          <option value="gamesWith10Goals">10+ goal games</option>
+          <option value="gamesWith100PercentGoalPercentage">100% goal % games</option>
+          <option value="gamesWith100PercentSavePercentage">100% save % games</option>
+          <option value="gamesWith10Saves">10+ save games</option>
+          <option value="gamesWith20Saves">20+ save games</option>
+          <option value="gamesWith30Saves">30+ save games</option>
           <option value="value">Value</option>
         </select>
       </label>
@@ -101,23 +118,55 @@
     `Skaters: ${pointRuleText(goalsPerPoint, 'Goal', 'Goals')} + ${pointRuleText(assistsPerPoint, 'Assist', 'Assists')}`,
     `Goalies: ${pointRuleText(savesPerPoint, 'Save', 'Saves')} + ${pointRuleText(assistsPerPoint, 'Assist', 'Assists')}`,
   ].join(' · ');
-  const P = (D.signups || []).map(player => {
-    const stats = player.trackedStats || {};
-    const g = Number(stats.goals) || 0, vg = Number(stats.volleyGoals) || 0;
-    const a = Number(stats.assists) || 0, s = Number(stats.saves) || 0;
-    const shots = Number(stats.shots) || 0;
-    const w = Number(stats.wins) || 0, l = Number(stats.losses) || 0;
+  const trackedMetrics = stats => {
+    const count = name => Number(stats && stats[name]) || 0;
+    const g = count('goals');
+    const a = count('assists');
+    const s = count('saves');
+    const gamesPlayed = count('gamesPlayed');
+    const shots = count('shots');
+    const savePercentageGames = count('savePercentageGames');
     return {
-      ...player, g, vg, a, s, w, l,
-      pugStats: stats,
-      seasonTwoStats: player.season2TrackedStats || {},
-      p: (player.position === 'Goalie' ? Math.floor(s / savesPerPoint) : Math.floor(g / goalsPerPoint))
-        + Math.floor(a / assistsPerPoint),
+      g,
+      vg: count('volleyGoals'),
+      a,
+      s,
+      w: count('wins'),
+      l: count('losses'),
+      gamesPlayed,
+      stickSaves: count('stickSaves'),
+      bodySaves: count('bodySaves'),
+      passes: count('passes'),
       shots,
       goalPercentage: shots ? g / shots * 100 : 0,
-      goalieGames: Number(stats.goalieGames) || 0,
-      skaterGames: Number(stats.skaterGames) || 0,
-      goalPerfectGames: Number(stats.gamesWith100PercentGoalPercentage) || 0,
+      goalieGames: count('goalieGames'),
+      skaterGames: count('skaterGames'),
+      goalsPerGame: gamesPlayed ? g / gamesPlayed : 0,
+      assistsPerGame: gamesPlayed ? a / gamesPlayed : 0,
+      savesPerGame: gamesPlayed ? s / gamesPlayed : 0,
+      averageSavePercentagePerGame: savePercentageGames
+        ? count('savePercentageTotalBasisPoints') / savePercentageGames / 100
+        : null,
+      gamesScoredIn: count('gamesScoredIn'),
+      gamesWith3Goals: count('gamesWith3Goals'),
+      gamesWith5Goals: count('gamesWith5Goals'),
+      gamesWith10Goals: count('gamesWith10Goals'),
+      gamesWith100PercentGoalPercentage: count('gamesWith100PercentGoalPercentage'),
+      gamesWith100PercentSavePercentage: count('gamesWith100PercentSavePercentage'),
+      gamesWith10Saves: count('gamesWith10Saves'),
+      gamesWith20Saves: count('gamesWith20Saves'),
+      gamesWith30Saves: count('gamesWith30Saves'),
+    };
+  };
+  const P = (D.signups || []).map(player => {
+    const stats = player.trackedStats || {};
+    const metrics = trackedMetrics(stats);
+    return {
+      ...player, ...metrics,
+      pugStats: stats,
+      seasonTwoStats: player.season2TrackedStats || {},
+      p: (player.position === 'Goalie' ? Math.floor(metrics.s / savesPerPoint) : Math.floor(metrics.g / goalsPerPoint))
+        + Math.floor(metrics.a / assistsPerPoint),
       value: Number(player.position === 'Goalie' ? player.goalieValue : player.skaterValue) || 0,
       goalie: player.position === 'Goalie',
       t: D.T[player.team] || null,
@@ -193,31 +242,35 @@
       : euroFormat.format(value);
   };
   const NAMES = {
-    p: 'Points', w: 'Wins', g: 'Goals', vg: 'Volley Goals', s: 'Saves', a: 'Assists',
-    shots: 'Shots', goalPercentage: 'Goal Percentage', goalieGames: 'Goalie Games',
-    skaterGames: 'Skater Games', goalPerfectGames: 'Games With 100% Goal Percentage',
-    value: 'Value',
+    p: 'Points', gamesPlayed: 'Games played', w: 'Wins', l: 'Losses', g: 'Goals',
+    vg: 'Volley goals', a: 'Assists', s: 'Saves', stickSaves: 'Stick saves',
+    bodySaves: 'Body saves', passes: 'Passes', shots: 'Shots', goalPercentage: 'Goal %',
+    goalieGames: 'Goalie games', skaterGames: 'Skater games', goalsPerGame: 'Goals per game',
+    assistsPerGame: 'Assists per game', savesPerGame: 'Saves per game',
+    averageSavePercentagePerGame: 'Average save % per game', gamesScoredIn: 'Games scored in',
+    gamesWith3Goals: '3+ goal games', gamesWith5Goals: '5+ goal games',
+    gamesWith10Goals: '10+ goal games',
+    gamesWith100PercentGoalPercentage: '100% goal % games',
+    gamesWith100PercentSavePercentage: '100% save % games',
+    gamesWith10Saves: '10+ save games', gamesWith20Saves: '20+ save games',
+    gamesWith30Saves: '30+ save games', value: 'Value',
   };
   const SHORT_NAMES = {
-    p: 'P', w: 'W', g: 'G', vg: 'VG', s: 'S', a: 'A', shots: 'Shots',
-    goalPercentage: 'Goal %', goalieGames: 'Goalie Games', skaterGames: 'Skater Games',
-    goalPerfectGames: '100% Goal% Games', value: 'Value',
+    p: 'P', gamesPlayed: 'Games', w: 'W', l: 'L', g: 'G', vg: 'VG', a: 'A', s: 'S',
+    stickSaves: 'Stick saves', bodySaves: 'Body saves', passes: 'Passes', shots: 'Shots',
+    goalPercentage: 'Goal %', goalieGames: 'Goalie games', skaterGames: 'Skater games',
+    goalsPerGame: 'Goals/game', assistsPerGame: 'Assists/game', savesPerGame: 'Saves/game',
+    averageSavePercentagePerGame: 'Avg save %/game', gamesScoredIn: 'Games scored in',
+    gamesWith3Goals: '3+ goal games', gamesWith5Goals: '5+ goal games',
+    gamesWith10Goals: '10+ goal games', gamesWith100PercentGoalPercentage: '100% goal % games',
+    gamesWith100PercentSavePercentage: '100% save % games', gamesWith10Saves: '10+ save games',
+    gamesWith20Saves: '20+ save games', gamesWith30Saves: '30+ save games', value: 'Value',
   };
   const applyStatsSource = () => {
     document.body.classList.toggle('season2-theme', source === 'season2');
     for (const player of P) {
       const stats = source === 'season2' ? player.seasonTwoStats : player.pugStats;
-      player.g = Number(stats.goals) || 0;
-      player.vg = Number(stats.volleyGoals) || 0;
-      player.a = Number(stats.assists) || 0;
-      player.s = Number(stats.saves) || 0;
-      player.shots = Number(stats.shots) || 0;
-      player.goalPercentage = player.shots ? player.g / player.shots * 100 : 0;
-      player.goalieGames = Number(stats.goalieGames) || 0;
-      player.skaterGames = Number(stats.skaterGames) || 0;
-      player.goalPerfectGames = Number(stats.gamesWith100PercentGoalPercentage) || 0;
-      player.w = Number(stats.wins) || 0;
-      player.l = Number(stats.losses) || 0;
+      Object.assign(player, trackedMetrics(stats));
       player.p = (player.goalie ? Math.floor(player.s / savesPerPoint) : Math.floor(player.g / goalsPerPoint))
         + Math.floor(player.a / assistsPerPoint);
     }
@@ -242,22 +295,17 @@
       : filter === 'skater' ? skaterValue : Math.max(skaterValue, goalieValue);
   };
   const metricValueFor = (player, metric) => metric === 'p' ? player.p
-    : metric === 'w' ? player.w
-      : metric === 'g' ? player.g
-        : metric === 'vg' ? player.vg
-          : metric === 's' ? player.s
-            : metric === 'a' ? player.a
-              : metric === 'shots' ? player.shots
-                : metric === 'goalPercentage' ? player.goalPercentage
-                  : metric === 'goalieGames' ? player.goalieGames
-                    : metric === 'skaterGames' ? player.skaterGames
-                      : metric === 'goalPerfectGames' ? player.goalPerfectGames
-                        : valueForCurrentFilter(player);
+    : metric === 'value' ? valueForCurrentFilter(player)
+      : Number(player[metric]) || 0;
   const metricValue = player => metricValueFor(player, key);
   const formattedMetricValue = (player, metric = key) => {
     const value = metricValueFor(player, metric);
-    return metric === 'goalPercentage' ? `${value.toFixed(1)}%`
-      : metric === 'value' ? formatValue(value) : value;
+    if (metric === 'averageSavePercentagePerGame' && player[metric] == null) return '—';
+    if (metric === 'goalPercentage' || metric === 'averageSavePercentagePerGame')
+      return `${value.toFixed(1)}%`;
+    if (['goalsPerGame', 'assistsPerGame', 'savesPerGame'].includes(metric))
+      return value.toFixed(2);
+    return metric === 'value' ? formatValue(value) : value;
   };
   const rank = () => {
     const list = [...filtered()];
@@ -289,27 +337,6 @@
         || '<div class="lm"><span></span><span></span><span class="nm">No one else has any yet.</span><span></span></div>'}</div>
     </div>`;
   }
-  const syncStatSortOptions = () => {
-    const statSelect = $('statSelect');
-    [...statSelect.options].forEach(option => {
-      if (option.value === 'g') {
-        option.hidden = filter === 'goalie';
-        option.disabled = filter === 'goalie';
-      }
-      if (option.value === 'vg') {
-        option.hidden = filter === 'goalie';
-        option.disabled = filter === 'goalie';
-      }
-      if (option.value === 's') {
-        option.hidden = filter === 'skater';
-        option.disabled = filter === 'skater';
-      }
-    });
-    if ((filter === 'goalie' && key === 'g') || (filter === 'skater' && key === 's')) {
-      key = 'p';
-      statSelect.value = key;
-    }
-  };
   const leaderLabel = () => key === 'value'
     ? `Most Valuable ${filter === 'goalie' ? 'Goalie' : filter === 'skater' ? 'Skater' : 'Player'}`
     : `${NAMES[key]} leader`;
@@ -358,7 +385,6 @@
     $('playerFilters').querySelectorAll('button').forEach(item =>
       item.setAttribute('aria-pressed', String(item === button)));
     $('hAll').textContent = button.textContent;
-    syncStatSortOptions();
     leaders();
     table();
   });
@@ -395,7 +421,6 @@
   });
   document.addEventListener('scroll', hideBannerHover, true);
   window.addEventListener('blur', hideBannerHover);
-  syncStatSortOptions();
   applyStatsSource();
   leaders(); table();
 })();

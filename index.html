@@ -22,9 +22,7 @@
 <main class="main" id="main">
 <div class="home-mast">
   <a class="home-mark" href="/" aria-label="MHL home">
-    <img class="home-mark-logo" src="/logo.webp" alt="MHL"
-      onerror="this.hidden=true;this.nextElementSibling.hidden=false">
-    <span class="wm">M<i>H</i>L</span>
+    <img class="home-mark-logo" src="/logo.webp" alt="MHL">
   </a>
   <h1>Miniature Hockey League</h1>
   <p id="season">Smaller rink, faster play. 8 teams to playoffs after every team plays every team in groups stage.</p>
@@ -184,8 +182,8 @@
   const playoffFinishes = Object.fromEntries(tb.sorted.map(r => [r.t.id, MHL.playoffFinish(activeData, r.t.id)]));
   const homeRows = tb.sorted.filter((r, i) => i < 6 || playoffFinishes[r.t.id]);
   $('table').innerHTML = tb.sorted.length ? `<div class="tbl-wrap"><table class="tbl mini">
-    <thead><tr><th class="pos" scope="col">#</th><th class="l" scope="col">Team</th><th scope="col" title="Regular-season series played">SP</th><th scope="col">PTS</th><th scope="col">Playoff</th></tr></thead>
-    <tbody>${homeRows.map(r => `<tr><td class="pos" data-label="#">${r.place}</td><td class="l" data-label="Team"><span class="team">${MHL.badge(r.t)}${MHL.teamLink(r.t)}</span></td><td data-label="SP">${r.sp}</td><td class="pts" data-label="PTS">${r.pts}</td><td data-label="Playoff">${esc(playoffFinishes[r.t.id] || '—')}</td></tr>`).join('')}</tbody>
+    <thead><tr><th class="pos" scope="col">#</th><th class="l" scope="col">Team</th><th class="pts" scope="col">PTS</th><th scope="col">Playoff</th></tr></thead>
+    <tbody>${homeRows.map(r => `<tr><td class="pos" data-label="#">${r.place}</td><td class="l" data-label="Team"><span class="team">${MHL.badge(r.t)}${MHL.teamLink(r.t)}</span></td><td class="pts" data-label="PTS">${r.pts}</td><td data-label="Playoff">${esc(playoffFinishes[r.t.id] || '—')}</td></tr>`).join('')}</tbody>
   </table></div>` : MHL.empty('No teams yet', 'The table fills in as teams are added.');
 
   const top = [...activePlayers].sort((x, y) => (y.g + y.a) - (x.g + x.a) || y.g - x.g || x.name.localeCompare(y.name)).filter(p => p.g + p.a > 0).slice(0, 5);
@@ -239,24 +237,46 @@
     <h3>${esc(title)}</h3>
     <div class="home-player-stat-grid">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
   </section>`;
-  const trackedStatItems = stats => {
+  const trackedStatItems = (stats, profilePoints = 0) => {
     const count = key => Number(stats && stats[key]) || 0;
     const shots = count('shots');
     const goals = count('goals');
-    const percentage = shots ? `${(goals / shots * 100).toFixed(1)}%` : '—';
+    const games = count('gamesPlayed');
+    const percentage = `${(shots ? goals / shots * 100 : 0).toFixed(1)}%`;
+    const perGame = value => games ? (value / games).toFixed(2) : '0.00';
+    const savePercentageGames = count('savePercentageGames');
+    const averageSavePercentage = savePercentageGames
+      ? `${(count('savePercentageTotalBasisPoints') / savePercentageGames / 100).toFixed(1)}%`
+      : '—';
     return [
-      ['Games played', count('gamesPlayed')],
+      ['Points', profilePoints],
+      ['Games played', games],
       ['Wins', count('wins')],
       ['Losses', count('losses')],
       ['Goals', goals],
       ['Volley goals', count('volleyGoals')],
       ['Assists', count('assists')],
       ['Saves', count('saves')],
+      ['Stick saves', count('stickSaves')],
+      ['Body saves', count('bodySaves')],
+      ['Passes', count('passes')],
       ['Shots', shots],
       ['Goal %', percentage],
       ['Goalie games', count('goalieGames')],
       ['Skater games', count('skaterGames')],
-      ['Passes', count('passes')],
+      ['Goals per game', perGame(goals)],
+      ['Assists per game', perGame(count('assists'))],
+      ['Saves per game', perGame(count('saves'))],
+      ['Average save % per game', averageSavePercentage],
+      ['Games scored in', count('gamesScoredIn')],
+      ['3+ goal games', count('gamesWith3Goals')],
+      ['5+ goal games', count('gamesWith5Goals')],
+      ['10+ goal games', count('gamesWith10Goals')],
+      ['100% goal % games', count('gamesWith100PercentGoalPercentage')],
+      ['100% save % games', count('gamesWith100PercentSavePercentage')],
+      ['10+ save games', count('gamesWith10Saves')],
+      ['20+ save games', count('gamesWith20Saves')],
+      ['30+ save games', count('gamesWith30Saves')],
     ];
   };
   const fitPlayerBanner = () => {
@@ -271,8 +291,9 @@
     $('homePlayerTeam').innerHTML = currentTeam
       ? `${MHL.badge(currentTeam, 'md')}${MHL.teamLink(currentTeam)}`
       : '<span>No team assigned</span>';
+    const profilePoints = Number.isSafeInteger(signup.points) ? signup.points : 0;
     $('homePlayerDetailStats').innerHTML = [
-      statPanel('Pug game stats', trackedStatItems(player.trackedStats || {})),
+      statPanel('Pug game stats', trackedStatItems(player.trackedStats || {}, profilePoints)),
       statPanel('Season 2 game stats', trackedStatItems(player.season2TrackedStats || {})),
     ].join('');
 
