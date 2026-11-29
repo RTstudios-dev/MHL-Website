@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
+<header class="mtop" id="mtop"></header>
 <main class="season-landing">
   <section class="hub-cards" aria-label="Season 2 options">
     <a class="showcase-card showcase-link showcase-season" id="season2SignupButton" href="/sign-up">
@@ -26,6 +27,8 @@
     </a>
   </section>
 </main>
+<script src="/site.js"></script>
+<script>try { MHL.load(); } catch (error) { console.error(error); }</script>
 <script>
   (async () => {
     const button = document.getElementById('season2SignupButton');

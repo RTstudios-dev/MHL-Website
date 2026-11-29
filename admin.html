@@ -35,6 +35,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .bar{position:sticky;top:0;z-index:10;background:var(--ice);border-bottom:1px solid var(--rule)}
 .bar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 0}
 .bar b{font-family:var(--disp);font-weight:500;font-size:28px;line-height:1}
+.admin-brand{display:flex;align-items:center;gap:9px}
+.admin-brand img{width:38px;height:38px;object-fit:contain}
+.admin-brand b{white-space:nowrap}
 .bar .seg{margin:0}
 .bar .right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .status{font-size:14px;color:var(--muted)}
@@ -211,6 +214,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .banner-component-coordinate-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .banner-component-selected{outline:2px solid var(--gold)!important;outline-offset:1px!important}
 .badge-requirements{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.badge-requirement-editor{display:grid;gap:8px}
+.badge-requirement-row{display:grid;grid-template-columns:minmax(180px,1fr) 140px auto;gap:8px;align-items:end}
 .badge-audiences{display:flex;flex-wrap:wrap;gap:12px 24px}
 .manual-badge-awards{border-top:1px solid var(--line);padding-top:10px}
 .manual-badge-awards summary{cursor:pointer;color:var(--gold);font-weight:600}
@@ -253,6 +258,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
   .player-group-row{grid-template-columns:1fr}
   .point-requirements{grid-template-columns:1fr}
   .badge-requirements{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .badge-requirement-row{grid-template-columns:1fr;align-items:stretch}
   .match{grid-template-columns:1fr}
   .bar .right{margin-left:0}
 }
@@ -307,6 +313,77 @@ const MHLA = (() => {
   ];
   const GAME_TRACKED_STATS = PLAYER_TRACKED_STATS.filter(stat =>
     stat.key !== 'goalPercentage' && stat.key !== 'savePercentage');
+  const COMPONENT_REQUIREMENT_STATS = [
+    ...PLAYER_TRACKED_STATS,
+    { key: 'points', label: 'Points' },
+  ];
+  const componentRequirementDefaults = () =>
+    Object.fromEntries(COMPONENT_REQUIREMENT_STATS.map(stat => [stat.key, 0]));
+  const componentRequirementEditor = (requirements, onChange) => {
+    requirements = requirements && typeof requirements === 'object' ? requirements : {};
+    const activeKeys = COMPONENT_REQUIREMENT_STATS
+      .map(stat => stat.key)
+      .filter(key => Number(requirements[key]) > 0);
+    const rows = activeKeys.map(key => {
+      const stat = COMPONENT_REQUIREMENT_STATS.find(entry => entry.key === key)
+        || { key, label: key };
+      const percentage = key === 'goalPercentage' || key === 'savePercentage';
+      return h('div', { class: 'badge-requirement-row' },
+        h('label', { class: 'f' }, 'Requirement',
+          h('select', {
+            'aria-label': 'Requirement stat',
+            onchange: event => {
+              const nextKey = event.target.value;
+              if (nextKey === key) return;
+              requirements[key] = 0;
+              requirements[nextKey] = 1;
+              onChange();
+              draw();
+            },
+          }, COMPONENT_REQUIREMENT_STATS.map(entry =>
+            h('option', { value: entry.key, selected: entry.key === key }, entry.label)))),
+        field(percentage ? 'Minimum %' : 'Minimum value', h('input', {
+          type: 'number',
+          min: 0,
+          max: percentage ? 100 : 1000000,
+          step: percentage ? 0.1 : 1,
+          value: requirements[key] || 0,
+          oninput: event => {
+            const value = Number(event.target.value);
+            if (!Number.isFinite(value) || value < 0 ||
+                value > (percentage ? 100 : 1000000)) return;
+            requirements[key] = percentage ? value : Math.floor(value);
+            onChange();
+          },
+        })),
+        h('button', {
+          class: 'btn del sm',
+          type: 'button',
+          onclick: () => {
+            requirements[key] = 0;
+            onChange();
+            draw();
+          },
+        }, 'Remove'));
+    });
+    const addSelect = h('select', {
+      'aria-label': 'Add component requirement',
+      onchange: event => {
+        const key = event.target.value;
+        if (!key) return;
+        requirements[key] = 1;
+        onChange();
+        draw();
+      },
+    },
+      h('option', { value: '' }, 'Add requirement...'),
+      COMPONENT_REQUIREMENT_STATS
+        .filter(stat => Number(requirements[stat.key]) <= 0)
+        .map(stat => h('option', { value: stat.key }, stat.label)));
+    return h('div', { class: 'badge-requirement-editor' },
+      rows.length ? rows : h('p', { class: 'help', style: 'margin:0' }, 'No stat requirements.'),
+      h('div', { style: 'max-width:320px' }, addSelect));
+  };
   const shotsForGoalPercentage = (goals, currentShots, percentage) => {
     if (goals === 0) return percentage === 0 ? currentShots : null;
     if (percentage <= 0) return null;
@@ -624,28 +701,7 @@ const MHLA = (() => {
   }
 
   function bannerReskinRequirementsSection() {
-    const requirementDefaults = {
-      goals: 0, volleyGoals: 0, assists: 0, saves: 0, shots: 0, goalPercentage: 0,
-      goalieGames: 0, skaterGames: 0, points: 0,
-      gamesScoredIn: 0, gamesWith3Goals: 0, gamesWith5Goals: 0,
-      gamesWith10Goals: 0, gamesWith100PercentGoalPercentage: 0,
-      gamesWith100PercentSavePercentage: 0,
-      gamesWith10Saves: 0, gamesWith20Saves: 0, gamesWith30Saves: 0,
-    };
-    const requirementLabels = {
-      goals: 'Goals', volleyGoals: 'Volley goals', assists: 'Assists', saves: 'Saves',
-      shots: 'Shots', goalPercentage: 'Goal percentage', goalieGames: 'Goalie games',
-      skaterGames: 'Skater games', points: 'Points',
-      gamesScoredIn: 'Games with a goal',
-      gamesWith3Goals: 'Games with 3+ goals',
-      gamesWith5Goals: 'Games with 5+ goals',
-      gamesWith10Goals: 'Games with 10+ goals',
-      gamesWith100PercentGoalPercentage: 'Games with 100% goal percentage',
-      gamesWith100PercentSavePercentage: 'Games with 100% SV%',
-      gamesWith10Saves: 'Games with 10+ saves',
-      gamesWith20Saves: 'Games with 20+ saves',
-      gamesWith30Saves: 'Games with 30+ saves',
-    };
+    const requirementDefaults = componentRequirementDefaults();
     const componentSections = [];
     for (const [key, componentName] of [
       ['backgroundSprites', 'Background'],
@@ -677,18 +733,10 @@ const MHLA = (() => {
           item.season2Players = representative.season2Players;
           item.playerGroupIds = [...representative.playerGroupIds];
         });
-        const fields = Object.entries(requirementLabels).map(([requirementKey, label]) =>
-          field(label, h('input', {
-            type: 'number', min: 0, max: 1000000, step: 1,
-            value: representative.requirements[requirementKey] || 0,
-            oninput: event => {
-              const value = Number(event.target.value);
-              if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return;
-              representative.requirements[requirementKey] = value;
-              sync();
-              touch();
-            },
-          })));
+        const fields = componentRequirementEditor(representative.requirements, () => {
+          sync();
+          touch();
+        });
         const requireAllStats = h('label', { class: 'checkline' }, h('input', {
           type: 'checkbox',
           checked: representative.requireAllStats,
@@ -699,7 +747,7 @@ const MHLA = (() => {
           },
         }), 'Require all stat requirements (otherwise any one)');
         return bannerAdminCard(`reskin:${key}:${representative.id}`, name,
-          h('div', { class: 'badge-requirements' }, fields),
+          fields,
           requireAllStats,
           h('div', { class: 'badge-audiences' },
             h('label', { class: 'checkline' }, h('input', {
@@ -940,7 +988,9 @@ const MHLA = (() => {
         else { draw(); scrollTo(0, 0); }
       } }, t)));
     const bar = h('header', { class: 'bar' }, h('div', { class: 'wrap' },
-      h('b', {}, 'MHL Admin'), seg,
+      h('a', { class: 'admin-brand', href: '/', target: '_blank', 'aria-label': 'MHL home' },
+        h('img', { src: D.logoUrl || '/logo.webp', alt: 'MHL' }),
+        h('b', {}, 'MHL Admin')), seg,
       h('div', { class: 'right' },
         h('span', { id: 'status', class: 'status' + (dirty ? ' dirty' : ''), 'aria-live': 'polite' }, dirty ? 'Unsaved changes' : 'All changes saved'),
         h('button', { class: 'btn sm', id: 'saveBtn', type: 'button', disabled: !dirty, onclick: save }, 'Save changes'),
@@ -2889,28 +2939,7 @@ const MHLA = (() => {
     const items = collection.filter(item => pose
       ? item.poseId === pose.id
       : !options.defaultOnly || item.poseId === defaultPoseId());
-    const requirementDefaults = {
-      goals: 0, volleyGoals: 0, assists: 0, saves: 0, shots: 0, goalPercentage: 0,
-      goalieGames: 0, skaterGames: 0, points: 0,
-      gamesScoredIn: 0, gamesWith3Goals: 0, gamesWith5Goals: 0,
-      gamesWith10Goals: 0, gamesWith100PercentGoalPercentage: 0,
-      gamesWith100PercentSavePercentage: 0,
-      gamesWith10Saves: 0, gamesWith20Saves: 0, gamesWith30Saves: 0,
-    };
-    const requirementLabels = {
-      goals: 'Goals', volleyGoals: 'Volley goals', assists: 'Assists', saves: 'Saves',
-      shots: 'Shots', goalPercentage: 'Goal percentage', goalieGames: 'Goalie games',
-      skaterGames: 'Skater games', points: 'Points',
-      gamesScoredIn: 'Games with a goal',
-      gamesWith3Goals: 'Games with 3+ goals',
-      gamesWith5Goals: 'Games with 5+ goals',
-      gamesWith10Goals: 'Games with 10+ goals',
-      gamesWith100PercentGoalPercentage: 'Games with 100% goal percentage',
-      gamesWith100PercentSavePercentage: 'Games with 100% SV%',
-      gamesWith10Saves: 'Games with 10+ saves',
-      gamesWith20Saves: 'Games with 20+ saves',
-      gamesWith30Saves: 'Games with 30+ saves',
-    };
+    const requirementDefaults = componentRequirementDefaults();
     const defaultSelect = h('select', {
       onchange: event => {
         D.bannerDefaults[defaultKey] = event.target.value;
@@ -2966,17 +2995,7 @@ const MHLA = (() => {
           draw();
         },
       });
-      const requirementFields = Object.entries(requirementLabels).map(([requirementKey, label]) =>
-        field(label, h('input', {
-          type: 'number', min: 0, max: 1000000, step: 1,
-          value: item.requirements[requirementKey] || 0,
-          oninput: event => {
-            const value = Number(event.target.value);
-            if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return;
-            item.requirements[requirementKey] = value;
-            touch();
-          },
-        })));
+      const requirementFields = componentRequirementEditor(item.requirements, touch);
       const requireAllStats = h('label', { class: 'checkline' }, h('input', {
         type: 'checkbox',
         checked: item.requireAllStats,
@@ -3036,7 +3055,7 @@ const MHLA = (() => {
               item.image ? h('button', { class: 'btn del sm', type: 'button', onclick: () => { item.image = ''; touch(); draw(); } }, 'Remove') : null),
             uploadInput)),
         scaleControl,
-        h('div', { class: 'badge-requirements' }, requirementFields),
+        requirementFields,
         requireAllStats,
         h('div', { class: 'badge-audiences' },
           h('label', { class: 'checkline' }, h('input', {
@@ -3093,28 +3112,7 @@ const MHLA = (() => {
     D.bannerPoses = Array.isArray(D.bannerPoses) ? D.bannerPoses : [];
     D.bannerDefaults = D.bannerDefaults && typeof D.bannerDefaults === 'object'
       ? D.bannerDefaults : {};
-    const requirementDefaults = {
-      goals: 0, volleyGoals: 0, assists: 0, saves: 0, shots: 0, goalPercentage: 0,
-      goalieGames: 0, skaterGames: 0, points: 0,
-      gamesScoredIn: 0, gamesWith3Goals: 0, gamesWith5Goals: 0,
-      gamesWith10Goals: 0, gamesWith100PercentGoalPercentage: 0,
-      gamesWith100PercentSavePercentage: 0,
-      gamesWith10Saves: 0, gamesWith20Saves: 0, gamesWith30Saves: 0,
-    };
-    const requirementLabels = {
-      goals: 'Goals', volleyGoals: 'Volley goals', assists: 'Assists', saves: 'Saves',
-      shots: 'Shots', goalPercentage: 'Goal percentage', goalieGames: 'Goalie games',
-      skaterGames: 'Skater games', points: 'Points',
-      gamesScoredIn: 'Games with a goal',
-      gamesWith3Goals: 'Games with 3+ goals',
-      gamesWith5Goals: 'Games with 5+ goals',
-      gamesWith10Goals: 'Games with 10+ goals',
-      gamesWith100PercentGoalPercentage: 'Games with 100% goal percentage',
-      gamesWith100PercentSavePercentage: 'Games with 100% SV%',
-      gamesWith10Saves: 'Games with 10+ saves',
-      gamesWith20Saves: 'Games with 20+ saves',
-      gamesWith30Saves: 'Games with 30+ saves',
-    };
+    const requirementDefaults = componentRequirementDefaults();
     const componentMap = {
       torso: ['torsoSprites', 'Torso'],
       stick: ['stickSprites', 'Stick'],
@@ -3213,17 +3211,8 @@ const MHLA = (() => {
     const importSection = bannerComponentSection('pose-import', 'Batch PNG upload', null,
       dropArea,
       h('p', { class: 'help', role: 'status', 'aria-live': 'polite' }, bannerImportMessage));
-    const poseRequirementFields = pose => Object.entries(requirementLabels).map(([key, label]) =>
-      field(label, h('input', {
-        type: 'number', min: 0, max: 1000000, step: 1,
-        value: pose.requirements[key] || 0,
-        oninput: event => {
-          const value = Number(event.target.value);
-          if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return;
-          pose.requirements[key] = value;
-          touch();
-        },
-      })));
+    const poseRequirementFields = pose =>
+      componentRequirementEditor(pose.requirements, touch);
     const poses = D.bannerPoses.map(pose => {
       pose.requirements = { ...requirementDefaults, ...(pose.requirements || {}) };
       pose.requireAllStats = pose.requireAllStats !== false;
@@ -3321,7 +3310,7 @@ const MHLA = (() => {
               pose.previewImage ? h('button', { class: 'btn del sm', type: 'button', onclick: () => { pose.previewImage = ''; touch(); draw(); } }, 'Remove') : null),
             previewInput)),
         bannerNotificationCampaignEditor(pose, 'pose'),
-        h('div', { class: 'badge-requirements' }, poseRequirementFields(pose)),
+        poseRequirementFields(pose),
         requireAllStats,
         h('div', { class: 'badge-audiences' },
           h('label', { class: 'checkline' }, h('input', {
@@ -3373,12 +3362,7 @@ const MHLA = (() => {
     D.badges = Array.isArray(D.badges) ? D.badges : [];
     D.bannerDefaults = D.bannerDefaults && typeof D.bannerDefaults === 'object'
       ? D.bannerDefaults : {};
-    const badgeRequirementDefaults = {
-      goals: 0, volleyGoals: 0, assists: 0, saves: 0, points: 0,
-      gamesScoredIn: 0, gamesWith3Goals: 0, gamesWith5Goals: 0,
-      gamesWith10Goals: 0, gamesWith100PercentSavePercentage: 0,
-      gamesWith10Saves: 0, gamesWith20Saves: 0, gamesWith30Saves: 0,
-    };
+    const badgeRequirementDefaults = componentRequirementDefaults();
     const add = h('button', { class: 'btn sm', type: 'button', onclick: () => {
       D.badges.push({
         id: uid(), name: 'New badge', description: '', finalDescription: '', image: '',
@@ -3419,37 +3403,12 @@ const MHLA = (() => {
       badge.manualPlayerIds = Array.isArray(badge.manualPlayerIds) ? badge.manualPlayerIds : [];
       badge.playerGroupIds = Array.isArray(badge.playerGroupIds) ? badge.playerGroupIds : [];
       badge.scale = Math.max(0.1, Math.min(5, Number(badge.scale) || 1));
-      const requirementLabels = {
-        goals: 'Goals',
-        volleyGoals: 'Volley goals',
-        assists: 'Assists',
-        saves: 'Saves',
-        shots: 'Shots',
-        goalPercentage: 'Goal percentage',
-        goalieGames: 'Goalie games',
-        skaterGames: 'Skater games',
-        points: 'Points',
-        gamesScoredIn: 'Games with a goal',
-        gamesWith3Goals: 'Games with 3+ goals',
-        gamesWith5Goals: 'Games with 5+ goals',
-        gamesWith10Goals: 'Games with 10+ goals',
-        gamesWith100PercentGoalPercentage: 'Games with 100% goal percentage',
-        gamesWith100PercentSavePercentage: 'Games with 100% SV%',
-        gamesWith10Saves: 'Games with 10+ saves',
-        gamesWith20Saves: 'Games with 20+ saves',
-        gamesWith30Saves: 'Games with 30+ saves',
-      };
-      const stageRequirementFields = stage => Object.entries(requirementLabels).map(([key, label]) =>
-        field(label, h('input', {
-          type: 'number', min: 0, max: 1000000, step: 1, value: stage.requirements[key] || 0,
-          oninput: event => {
-            const value = Number(event.target.value);
-            if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return;
-            stage.requirements[key] = value;
-            if (stage === badge.stages[0]) syncFirstStage();
-            touch();
-          },
-        })));
+      const stageRequirementFields = stage => componentRequirementEditor(
+        stage.requirements,
+        () => {
+          if (stage === badge.stages[0]) syncFirstStage();
+          touch();
+        });
       const stageCards = badge.stages.map((stage, index) => {
         const uploadInput = h('input', {
           type: 'file', accept: 'image/png', style: 'display:none',
@@ -3515,7 +3474,7 @@ const MHLA = (() => {
                   },
                 }, 'Remove') : null),
               uploadInput)),
-          h('div', { class: 'badge-requirements' }, stageRequirementFields(stage)),
+          stageRequirementFields(stage),
           requireAllStats,
           h('p', { class: 'help', style: 'margin:0' },
             'Requirements are lifetime totals. A later stage only unlocks after this and every earlier stage are reached.'));

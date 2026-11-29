@@ -212,7 +212,12 @@
     const header = document.getElementById('mtop');
     header.innerHTML = `
       <a class="top-brand" href="/" aria-label="MHL home">
-        <span class="top-brand-mark">${wordmark}</span>
+        <span class="top-brand-mark">
+          <img class="top-brand-logo" src="/logo.webp" alt="MHL"
+            onload="this.hidden=false;this.nextElementSibling.hidden=true"
+            onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+          ${wordmark}
+        </span>
         <span class="top-brand-title"><span>Miniature</span><span>Hockey League</span></span>
       </a>
       <nav class="top-nav" aria-label="Main">${NAV.map(([h, t]) => `<a href="${h}"${cur(h)}>${t}</a>`).join('')}</nav>
@@ -300,15 +305,28 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDraftTurn(); });
     }
     const main = document.getElementById('main');
-    const foot = document.createElement('footer');
-    foot.className = 'foot';
-    foot.textContent = '© ' + new Date().getFullYear() + ' Miniature Hockey League';
-    main.appendChild(foot);
+    if (main) {
+      const foot = document.createElement('footer');
+      foot.className = 'foot';
+      foot.textContent = '© ' + new Date().getFullYear() + ' Miniature Hockey League';
+      main.appendChild(foot);
+    }
   }
   // after load: use the logo if there is one, show discord button if a link is set
   function dress(D) {
+    const brandLogo = document.querySelector('.top-brand-logo');
+    const brandWordmark = document.querySelector('.top-brand-mark .wm');
+    if (brandLogo) {
+      if (D.hasLogo) {
+        brandLogo.hidden = false;
+        brandLogo.src = D.logoUrl;
+        if (brandWordmark) brandWordmark.hidden = true;
+      } else {
+        brandLogo.hidden = true;
+        if (brandWordmark) brandWordmark.hidden = false;
+      }
+    }
     if (D.hasLogo) {
-      document.querySelectorAll('.wm').forEach(el => { el.outerHTML = `<img class="logo" src="${esc(D.logoUrl)}" alt="MHL">`; });
       if (!document.querySelector('link[rel=icon]')) document.head.insertAdjacentHTML('beforeend', `<link rel="icon" href="${esc(D.logoUrl)}">`);
     }
     const d = D.site && D.site.discord;

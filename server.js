@@ -405,8 +405,9 @@ const readBody = async (req, max = 1_000_000) => (await readRaw(req, max)).toStr
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, max = 9999) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, max) : 0; };
 const BADGE_REQUIREMENT_KEYS = [
-  'goals', 'volleyGoals', 'assists', 'saves', 'shots', 'goalPercentage',
-  'goalieGames', 'skaterGames', 'points', 'gamesScoredIn',
+  'goals', 'volleyGoals', 'assists', 'saves', 'wins', 'losses',
+  'stickSaves', 'bodySaves', 'passes', 'gamesPlayed', 'shots',
+  'goalPercentage', 'savePercentage', 'goalieGames', 'skaterGames', 'points', 'gamesScoredIn',
   'gamesWith3Goals', 'gamesWith5Goals', 'gamesWith10Goals',
   'gamesWith100PercentGoalPercentage', 'gamesWith100PercentSavePercentage',
   'gamesWith10Saves', 'gamesWith20Saves', 'gamesWith30Saves',
@@ -1040,8 +1041,17 @@ const statRequirementsMet = (data, signup, requirements, requireAllStats) => {
     volleyGoals: stats.volleyGoals,
     assists: stats.assists,
     saves: stats.saves,
+    wins: stats.wins,
+    losses: stats.losses,
+    stickSaves: stats.stickSaves,
+    bodySaves: stats.bodySaves,
+    passes: stats.passes,
+    gamesPlayed: stats.gamesPlayed,
     shots: stats.shots,
     goalPercentage: stats.goalPercentage,
+    savePercentage: stats.savePercentageGames
+      ? stats.savePercentageTotalBasisPoints / stats.savePercentageGames / 100
+      : 0,
     goalieGames: stats.goalieGames,
     skaterGames: stats.skaterGames,
     gamesScoredIn: stats.gamesScoredIn,
@@ -1691,8 +1701,9 @@ function sanitize(d) {
     };
   }).filter(Boolean);
   const poseRequirementKeys = [
-    'goals', 'volleyGoals', 'assists', 'saves', 'shots', 'goalPercentage',
-    'goalieGames', 'skaterGames', 'points', 'gamesScoredIn',
+    'goals', 'volleyGoals', 'assists', 'saves', 'wins', 'losses',
+    'stickSaves', 'bodySaves', 'passes', 'gamesPlayed', 'shots',
+    'goalPercentage', 'savePercentage', 'goalieGames', 'skaterGames', 'points', 'gamesScoredIn',
     'gamesWith3Goals', 'gamesWith5Goals', 'gamesWith10Goals',
     'gamesWith100PercentGoalPercentage', 'gamesWith100PercentSavePercentage', 'gamesWith10Saves',
     'gamesWith20Saves', 'gamesWith30Saves',
@@ -1772,27 +1783,7 @@ function sanitize(d) {
         naturalWidth: dimension(source.naturalWidth),
         naturalHeight: dimension(source.naturalHeight),
         transform: sanitizeCanvasTransform(source.transform, { x: 334, y: 510, scale: 1 }),
-        requirements: {
-          goals: num(requirements.goals, Number.MAX_SAFE_INTEGER),
-          volleyGoals: num(requirements.volleyGoals, Number.MAX_SAFE_INTEGER),
-          assists: num(requirements.assists, Number.MAX_SAFE_INTEGER),
-          saves: num(requirements.saves, Number.MAX_SAFE_INTEGER),
-          shots: num(requirements.shots, Number.MAX_SAFE_INTEGER),
-          goalPercentage: num(requirements.goalPercentage, Number.MAX_SAFE_INTEGER),
-          goalieGames: num(requirements.goalieGames, Number.MAX_SAFE_INTEGER),
-          skaterGames: num(requirements.skaterGames, Number.MAX_SAFE_INTEGER),
-          points: num(requirements.points, Number.MAX_SAFE_INTEGER),
-          gamesScoredIn: num(requirements.gamesScoredIn, Number.MAX_SAFE_INTEGER),
-          gamesWith3Goals: num(requirements.gamesWith3Goals, Number.MAX_SAFE_INTEGER),
-          gamesWith5Goals: num(requirements.gamesWith5Goals, Number.MAX_SAFE_INTEGER),
-          gamesWith10Goals: num(requirements.gamesWith10Goals, Number.MAX_SAFE_INTEGER),
-          gamesWith100PercentGoalPercentage: num(
-            requirements.gamesWith100PercentGoalPercentage, Number.MAX_SAFE_INTEGER),
-          gamesWith100PercentSavePercentage: num(requirements.gamesWith100PercentSavePercentage, Number.MAX_SAFE_INTEGER),
-          gamesWith10Saves: num(requirements.gamesWith10Saves, Number.MAX_SAFE_INTEGER),
-          gamesWith20Saves: num(requirements.gamesWith20Saves, Number.MAX_SAFE_INTEGER),
-          gamesWith30Saves: num(requirements.gamesWith30Saves, Number.MAX_SAFE_INTEGER),
-        },
+        requirements: badgeRequirementsFor(requirements),
         requireAllStats: source.requireAllStats !== false,
         allPlayers: !!source.allPlayers,
         season1Players: !!source.season1Players,
