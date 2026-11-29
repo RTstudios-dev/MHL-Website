@@ -201,7 +201,8 @@
 
   function draw() {
     const query = signupSearch.trim().toLocaleLowerCase();
-    const list = signups().filter(player => player.id !== ownSignupId && (!query || [
+    const availableSignups = signups().filter(player => !player.team);
+    const list = availableSignups.filter(player => player.id !== ownSignupId && (!query || [
       player.name, player.discord, player.position, player.captain,
       (teams.find(team => team.id === player.team) || {}).name,
     ].some(value => String(value || '').toLocaleLowerCase().includes(query))));
@@ -216,10 +217,10 @@
       'value-asc': (a, b) => valueOf(a) - valueOf(b) || byName(a, b),
     };
     list.sort(sorters[select.value]);
-    const totalSignups = signups().length;
+    const totalSignups = availableSignups.length;
     const averageValue = key => {
       const valueOf = (player, valueKey) => Number(player[valueKey] ?? player.value) || 0;
-      const eligible = signups().filter(player => key === 'goalieValue'
+      const eligible = availableSignups.filter(player => key === 'goalieValue'
         ? player.position === 'Goalie'
         : player.position !== 'Goalie');
       if (!eligible.length) return '—';
@@ -230,7 +231,9 @@
     if (!list.length) {
       host.innerHTML = query
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
-        : MHL.empty('No Season 2 signups yet', 'Use Sign Up Here to add the first player.');
+        : signups().length
+          ? MHL.empty('No unassigned players to show', 'Players disappear from this list after they are assigned to a team.')
+          : MHL.empty('No Season 2 signups yet', 'Use Sign Up Here to add the first player.');
       return;
     }
     const showPick = showPickControls();
