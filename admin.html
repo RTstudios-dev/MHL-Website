@@ -977,8 +977,59 @@ const MHLA = (() => {
     }
   }
 
+  function leagueRequests() {
+    D.leagueTransferRequests = Array.isArray(D.leagueTransferRequests) ? D.leagueTransferRequests : [];
+    const teamsById = new Map((D.season2Teams || []).map(team => [team.id, team]));
+    const signupsById = new Map((D.signups || []).map(signup => [signup.id, signup]));
+    const formatEuro = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+    const playerName = id => signupsById.get(id)?.name || 'Unknown player';
+    const pending = D.leagueTransferRequests.filter(request => request.status === 'pending_admin');
+    const respond = async (request, action) => {
+      const response = await fetch('/api/admin/league-requests/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId: request.id, action }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The league request could not be updated.');
+      await start();
+    };
+    return [
+      head('League Requests'),
+      h('p', { class: 'help' }, 'Approved sales remove the player from their team. Approved trades swap the selected players between both teams.'),
+      pending.length ? h('div', { class: 'team-list' }, pending.map(request => {
+        const fromTeam = teamsById.get(request.fromTeamId);
+        const toTeam = teamsById.get(request.toTeamId);
+        const title = request.type === 'sell'
+          ? `Sell: ${playerName(request.playerId)}`
+          : `Trade: ${teamsById.get(request.fromTeamId)?.name || 'Unknown team'} ↔ ${teamsById.get(request.toTeamId)?.name || 'Unknown team'}`;
+        const details = request.type === 'sell'
+          ? `Team: ${fromTeam?.name || 'Unknown team'}`
+          : `Offers ${request.offeredPlayerIds.map(playerName).join(', ') || 'none'} for ${request.targetPlayerIds.map(playerName).join(', ') || 'none'}${request.message ? ` · Message: ${request.message}` : ''}`;
+        return h('div', { class: 'ed' },
+          h('div', { class: 'row', style: 'grid-template-columns:minmax(0,1fr) auto' },
+            h('div', {}, h('strong', {}, title), h('p', { class: 'help', style: 'margin:6px 0 0' }, details)),
+            h('div', { class: 'acts' },
+              h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+                try { await respond(request, 'accept'); } catch (error) { alert(error.message); }
+              } }, 'Accept'),
+              h('button', { class: 'btn del sm', type: 'button', onclick: async () => {
+                try { await respond(request, 'reject'); } catch (error) { alert(error.message); }
+              } }, 'Reject'))));
+      })) : h('div', { class: 'empty' }, h('b', {}, 'No pending league requests'), 'Captain sell requests and accepted trades appear here.'),
+      D.leagueTransferRequests.filter(request => ['accepted', 'rejected', 'declined', 'cancelled'].includes(request.status)).length
+        ? h('div', { class: 'manual-badge-awards', style: 'margin-top:20px' },
+          h('h3', {}, 'Request history'),
+          h('div', {}, D.leagueTransferRequests.filter(request =>
+            ['accepted', 'rejected', 'declined', 'cancelled'].includes(request.status)).slice(-20).reverse().map(request =>
+              h('p', { class: 'help', style: 'margin:8px 0' },
+                `${request.type === 'sell' ? 'Sale' : 'Trade'} · ${request.type === 'sell' ? playerName(request.playerId) : request.offeredPlayerIds.map(playerName).join(', ')} · ${request.status}`))))
+        : null,
+    ];
+  }
+
   // frame
-  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings']];
+  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings']];
   function draw() {
     const y = scrollY;
     const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Sections' },
@@ -1000,7 +1051,7 @@ const MHLA = (() => {
           if (dirty && !confirm('You have unsaved changes. Log out anyway?')) return;
           dirty = false; await fetch('/api/logout', { method: 'POST' }); login();
         } }, 'Log out'))));
-    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, players, season1, signups, badges, news, rules, logs, settings })[tab]());
+    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, players, season1, signups, leagueRequests, badges, news, rules, logs, settings })[tab]());
     document.body.classList.toggle('season2-theme',
       (tab === 'teams' && teamSeason === 'season2') || (tab === 'matches' && matchSeason === 'season2') || tab === 'signups');
     root.replaceChildren(bar, panel);

@@ -39,7 +39,7 @@ const MAX_TRACKED_STAT_GAMES = 20;
 const MAX_BANNER_NOTIFICATIONS = 100;
 const MAX_OBSERVED_BANNER_UNLOCKS = 5000;
 const DEFAULT_STATS_POINT_REQUIREMENTS = { goals: 1, assists: 1, saves: 2 };
-const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [] };
+const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [] };
 
 // first run: copy the bundled data.json + uploads into DATA_DIR
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -174,6 +174,7 @@ const STATIC = {
   '/league': ['league.html', HTML],
   '/matches': ['matches.html', HTML],
   '/schedule': ['schedule.html', HTML],
+  '/transfers': ['transfers.html', HTML],
   '/standings': ['standings.html', HTML],
   '/teams': ['teams.html', HTML],
   '/players': ['players.html', HTML],
@@ -608,6 +609,46 @@ const normalizeDraft = (raw, teams, signups) => {
 const draftBudget = (data, draft, teamId) => Math.max(0,
   num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER) -
   draft.picks.filter(pick => pick.teamId === teamId).reduce((sum, pick) => sum + pick.price, 0));
+const transferRosterValue = (data, teamId) => data.signups
+  .filter(signup => signup.team === teamId)
+  .reduce((sum, signup) => sum + draftPrice(signup), 0);
+const transferRemainingBudget = (data, teamId) =>
+  Math.max(0, num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER) - transferRosterValue(data, teamId));
+const normalizeTransferRequests = data => {
+  const teamIds = new Set((data.season2Teams || []).map(team => team.id));
+  const signupIds = new Set((data.signups || []).map(signup => signup.id));
+  const requests = [];
+  for (const raw of Array.isArray(data.leagueTransferRequests) ? data.leagueTransferRequests : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const type = raw.type === 'trade' ? 'trade' : 'sell';
+    const id = str(raw.id, 40) || crypto.randomUUID();
+    const fromTeamId = str(raw.fromTeamId, 40);
+    const toTeamId = str(raw.toTeamId, 40);
+    if (!teamIds.has(fromTeamId) || (type === 'trade' && !teamIds.has(toTeamId))) continue;
+    const status = ['pending_recipient', 'pending_admin', 'cancelled', 'declined', 'accepted', 'rejected'].includes(raw.status)
+      ? raw.status : 'pending_admin';
+    requests.push({
+      id,
+      type,
+      fromTeamId,
+      toTeamId: type === 'trade' ? toTeamId : '',
+      requestedBy: str(raw.requestedBy, 40),
+      targetPlayerIds: type === 'trade'
+        ? (Array.isArray(raw.targetPlayerIds) ? raw.targetPlayerIds : []).map(id => str(id, 40)).filter(id => signupIds.has(id)).slice(0, 20)
+        : [],
+      offeredPlayerIds: type === 'trade'
+        ? (Array.isArray(raw.offeredPlayerIds) ? raw.offeredPlayerIds : []).map(id => str(id, 40)).filter(id => signupIds.has(id)).slice(0, 20)
+        : [],
+      playerId: type === 'sell' ? str(raw.playerId, 40) : '',
+      message: str(raw.message, 500),
+      status,
+      createdAt: str(raw.createdAt, 40),
+      updatedAt: str(raw.updatedAt, 40),
+    });
+  }
+  data.leagueTransferRequests = requests;
+  return requests;
+};
 const currentDraftTurn = (data, draft) => {
   if (!draft.active || !draft.order.length) return null;
   const picked = new Set(draft.picks.map(pick => pick.signupId));
@@ -1873,8 +1914,13 @@ function sanitize(d) {
   const signupById = new Map(signups.map(signup => [signup.id, signup]));
   draft.picks.forEach(pick => { signupById.get(pick.signupId).team = pick.teamId; });
   syncSignupPlayers({ players, signups });
+  const leagueTransferRequests = normalizeTransferRequests({
+    season2Teams,
+    signups,
+    leagueTransferRequests: d.leagueTransferRequests,
+  });
   return {
-    site, teams, season2Teams, rounds, matches, season2Rounds, season2Matches, players, news, rules, signups, badges, draft,
+    site, teams, season2Teams, rounds, matches, season2Rounds, season2Matches, players, news, rules, signups, badges, draft, leagueTransferRequests,
     bannedSteamIds, playerListExclusions, season1PlayerIds, playerGroups,
     bannerPoses, bannerSprites, backgroundSprites, helmetSprites, torsoSprites, stickSprites, puckSprites, borderSprites,
     bannerLayers, bannerDefaults,
@@ -1933,6 +1979,10 @@ const readData = () => {
     changed = true;
   }
   if (migrateTrackedStats(data)) changed = true;
+  if (!Array.isArray(data.leagueTransferRequests)) {
+    data.leagueTransferRequests = [];
+    changed = true;
+  }
   if (changed) writeData(data);
   return data;
 };
@@ -2928,6 +2978,167 @@ const server = http.createServer(async (req, res) => {
       writeData(data);
       return send(res, 200, { ok: true, date });
     }
+    if (p === '/api/captain/transfers' && req.method === 'GET') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to manage team transfers.' });
+      const data = readData();
+      const team = captainTeamForPlayer(data, player);
+      if (!team) return send(res, 403, { error: 'This Steam account is not assigned as a team captain.' });
+      normalizeTransferRequests(data);
+      const publicSignup = signup => ({
+        id: signup.id,
+        name: signup.name,
+        position: signup.position,
+        photo: signup.photo || '',
+        teamId: signup.team || '',
+        skaterValue: signupValues(signup).skaterValue,
+        goalieValue: signupValues(signup).goalieValue,
+      });
+      const roster = data.signups.filter(signup => signup.team === team.id).map(publicSignup);
+      const teams = data.season2Teams.map(item => ({
+        id: item.id,
+        name: item.name,
+        remainingBudget: transferRemainingBudget(data, item.id),
+        players: data.signups.filter(signup => signup.team === item.id).map(publicSignup),
+      }));
+      const requests = data.leagueTransferRequests.filter(request =>
+        request.status === 'pending_recipient'
+          ? request.toTeamId === team.id || request.fromTeamId === team.id
+          : request.fromTeamId === team.id ||
+            (request.type === 'sell' && request.requestedBy &&
+              data.signups.find(signup => signup.id === request.requestedBy)?.team === team.id))
+        .filter(request => !['accepted', 'rejected', 'cancelled', 'declined'].includes(request.status))
+        .map(request => {
+          const fromTeam = data.season2Teams.find(item => item.id === request.fromTeamId);
+          const toTeam = data.season2Teams.find(item => item.id === request.toTeamId);
+          return {
+            ...request,
+            fromTeamName: fromTeam ? fromTeam.name : 'Unknown team',
+            toTeamName: toTeam ? toTeam.name : '',
+            playerName: data.signups.find(signup => signup.id === request.playerId)?.name || '',
+            targetPlayers: request.targetPlayerIds.map(id =>
+              data.signups.find(signup => signup.id === id)).filter(Boolean).map(publicSignup),
+            offeredPlayers: request.offeredPlayerIds.map(id =>
+              data.signups.find(signup => signup.id === id)).filter(Boolean).map(publicSignup),
+          };
+        });
+      return send(res, 200, {
+        team: { id: team.id, name: team.name, remainingBudget: transferRemainingBudget(data, team.id) },
+        roster,
+        teams,
+        iceCap: num(data.site && data.site.iceCap, Number.MAX_SAFE_INTEGER),
+        teamCap: num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER),
+        requests,
+      });
+    }
+    if (p === '/api/captain/transfers/sell' && req.method === 'POST') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to request a sale.' });
+      const data = readData();
+      const team = captainTeamForPlayer(data, player);
+      if (!team) return send(res, 403, { error: 'This Steam account is not assigned as a team captain.' });
+      let body; try { body = JSON.parse(await readBody(req, 2_000) || '{}'); } catch { return send(res, 400, { error: 'Invalid request.' }); }
+      const signup = data.signups.find(item => item.id === str(body.playerId, 40));
+      if (!signup || signup.team !== team.id) return send(res, 404, { error: 'That player is not on your team.' });
+      normalizeTransferRequests(data);
+      if (data.leagueTransferRequests.some(request =>
+        request.type === 'sell' && request.playerId === signup.id &&
+        ['pending_admin', 'pending_recipient'].includes(request.status)))
+        return send(res, 409, { error: 'That player already has an active sell request.' });
+      const now = new Date().toISOString();
+      const captainSignup = signupForPlayer(data, player);
+      data.leagueTransferRequests.push({
+        id: crypto.randomUUID(), type: 'sell', fromTeamId: team.id, toTeamId: '', requestedBy: captainSignup ? captainSignup.id : '',
+        targetPlayerIds: [], offeredPlayerIds: [], playerId: signup.id, message: '', status: 'pending_admin',
+        createdAt: now, updatedAt: now,
+      });
+      writeData(data);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/captain/transfers/cancel' && req.method === 'POST') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to cancel a transfer.' });
+      const data = readData();
+      const team = captainTeamForPlayer(data, player);
+      if (!team) return send(res, 403, { error: 'This Steam account is not assigned as a team captain.' });
+      const body = JSON.parse(await readBody(req, 2_000) || '{}');
+      normalizeTransferRequests(data);
+      const request = data.leagueTransferRequests.find(item => item.id === str(body.requestId, 40));
+      if (!request || request.fromTeamId !== team.id ||
+          !['pending_admin', 'pending_recipient'].includes(request.status))
+        return send(res, 404, { error: 'That transfer request could not be cancelled.' });
+      if (request.status === 'pending_admin' && request.type === 'trade')
+        return send(res, 409, { error: 'This trade has already moved to league review.' });
+      request.status = 'cancelled';
+      request.updatedAt = new Date().toISOString();
+      writeData(data);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/captain/transfers/trade' && req.method === 'POST') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to send a trade request.' });
+      const data = readData();
+      const fromTeam = captainTeamForPlayer(data, player);
+      if (!fromTeam) return send(res, 403, { error: 'This Steam account is not assigned as a team captain.' });
+      let body; try { body = JSON.parse(await readBody(req, 10_000) || '{}'); } catch { return send(res, 400, { error: 'Invalid trade request.' }); }
+      const targetIds = Array.isArray(body.targetPlayerIds) ? [...new Set(body.targetPlayerIds.map(id => str(id, 40)).filter(Boolean))].slice(0, 20) : [];
+      const offeredIds = Array.isArray(body.offeredPlayerIds) ? [...new Set(body.offeredPlayerIds.map(id => str(id, 40)).filter(Boolean))].slice(0, 20) : [];
+      if (!targetIds.length || !offeredIds.length)
+        return send(res, 400, { error: 'Select at least one requested player and one offered player.' });
+      const targets = targetIds.map(id => data.signups.find(signup => signup.id === id)).filter(Boolean);
+      const offered = offeredIds.map(id => data.signups.find(signup => signup.id === id)).filter(Boolean);
+      if (targets.length !== targetIds.length || offered.length !== offeredIds.length)
+        return send(res, 404, { error: 'One or more selected players could not be found.' });
+      const targetTeamIds = new Set(targets.map(signup => signup.team).filter(Boolean));
+      if (targetTeamIds.size !== 1)
+        return send(res, 400, { error: 'Requested players must all be on the same team.' });
+      const toTeamId = [...targetTeamIds][0];
+      if (!toTeamId || toTeamId === fromTeam.id)
+        return send(res, 400, { error: 'Choose players from another team.' });
+      if (!offered.every(signup => signup.team === fromTeam.id))
+        return send(res, 400, { error: 'Offered players must all be on your team.' });
+      const teamCap = num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER);
+      const fromAfterIds = new Set(data.signups.filter(signup => signup.team === fromTeam.id).map(signup => signup.id));
+      offered.forEach(signup => fromAfterIds.delete(signup.id));
+      targets.forEach(signup => fromAfterIds.add(signup.id));
+      const toAfterIds = new Set(data.signups.filter(signup => signup.team === toTeamId).map(signup => signup.id));
+      targets.forEach(signup => toAfterIds.delete(signup.id));
+      offered.forEach(signup => toAfterIds.add(signup.id));
+      const fromAfterValue = data.signups.filter(signup => fromAfterIds.has(signup.id)).reduce((sum, signup) => sum + draftPrice(signup), 0);
+      const toAfterValue = data.signups.filter(signup => toAfterIds.has(signup.id)).reduce((sum, signup) => sum + draftPrice(signup), 0);
+      if (fromAfterValue > teamCap || toAfterValue > teamCap)
+        return send(res, 409, { error: 'This trade would exceed either team’s team budget.' });
+      normalizeTransferRequests(data);
+      const now = new Date().toISOString();
+      const captainSignup = signupForPlayer(data, player);
+      data.leagueTransferRequests.push({
+        id: crypto.randomUUID(), type: 'trade', fromTeamId: fromTeam.id, toTeamId,
+        requestedBy: captainSignup ? captainSignup.id : '',
+        targetPlayerIds: targetIds, offeredPlayerIds: offeredIds,
+        playerId: '', message: str(body.message, 500), status: 'pending_recipient',
+        createdAt: now, updatedAt: now,
+      });
+      writeData(data);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/captain/transfers/respond' && req.method === 'POST') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to respond to a trade.' });
+      const data = readData();
+      const team = captainTeamForPlayer(data, player);
+      if (!team) return send(res, 403, { error: 'This Steam account is not assigned as a team captain.' });
+      const body = JSON.parse(await readBody(req, 2_000) || '{}');
+      normalizeTransferRequests(data);
+      const request = data.leagueTransferRequests.find(item => item.id === str(body.requestId, 40));
+      if (!request || request.type !== 'trade' || request.toTeamId !== team.id || request.status !== 'pending_recipient')
+        return send(res, 404, { error: 'That trade request could not be found.' });
+      if (body.action === 'accept') request.status = 'pending_admin';
+      else if (body.action === 'decline') request.status = 'declined';
+      else return send(res, 400, { error: 'Choose accept or decline.' });
+      request.updatedAt = new Date().toISOString();
+      writeData(data);
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/draft' && req.method === 'GET') {
       const data = readData();
       const draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
@@ -3334,6 +3545,7 @@ const server = http.createServer(async (req, res) => {
       });
       if (!isAdmin(req)) {
         const hiddenSignupIds = new Set(data.playerListExclusions || []);
+        delete data.leagueTransferRequests;
         data.players = data.players.filter(player => !hiddenSignupIds.has(player.signupId));
         data.signups = data.signups.map(({ steam, steamId, bannerNotificationState, ...signup }) => signup);
         data.teams = data.teams.map(({ captainSignupId, ...team }) => team);
@@ -3386,6 +3598,52 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/logout' && req.method === 'POST') {
       const t = getCookie(req, 'mhl_session'); if (t) sessions.delete(t);
       return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': 'mhl_session=; Max-Age=0; Path=/' });
+    }
+    if (p === '/api/admin/league-requests/respond' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
+      const data = readData();
+      normalizeTransferRequests(data);
+      const body = JSON.parse(await readBody(req, 2_000) || '{}');
+      const request = data.leagueTransferRequests.find(item => item.id === str(body.requestId, 40));
+      if (!request || request.status !== 'pending_admin')
+        return send(res, 404, { error: 'That league request could not be found.' });
+      if (body.action === 'accept') {
+        if (request.type === 'sell') {
+          const signup = data.signups.find(item => item.id === request.playerId);
+          if (!signup) return send(res, 404, { error: 'The player could not be found.' });
+          signup.team = '';
+        } else {
+          const offered = request.offeredPlayerIds.map(id => data.signups.find(signup => signup.id === id)).filter(Boolean);
+          const targets = request.targetPlayerIds.map(id => data.signups.find(signup => signup.id === id)).filter(Boolean);
+          if (offered.length !== request.offeredPlayerIds.length || targets.length !== request.targetPlayerIds.length)
+            return send(res, 409, { error: 'The trade players are no longer available.' });
+          if (!offered.every(signup => signup.team === request.fromTeamId) ||
+              !targets.every(signup => signup.team === request.toTeamId))
+            return send(res, 409, { error: 'The trade no longer matches the team rosters.' });
+          const teamCap = num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER);
+          const fromValue = data.signups
+            .filter(signup => signup.team === request.fromTeamId)
+            .reduce((sum, signup) => sum + (offered.includes(signup) ? 0 : draftPrice(signup)), 0)
+            + targets.reduce((sum, signup) => sum + draftPrice(signup), 0);
+          const toValue = data.signups
+            .filter(signup => signup.team === request.toTeamId)
+            .reduce((sum, signup) => sum + (targets.includes(signup) ? 0 : draftPrice(signup)), 0)
+            + offered.reduce((sum, signup) => sum + draftPrice(signup), 0);
+          if (fromValue > teamCap || toValue > teamCap)
+            return send(res, 409, { error: 'The trade would now exceed either team’s team budget.' });
+          offered.forEach(signup => { signup.team = request.toTeamId; });
+          targets.forEach(signup => { signup.team = request.fromTeamId; });
+        }
+        request.status = 'accepted';
+        syncSignupPlayers(data);
+      } else if (body.action === 'reject') {
+        request.status = 'rejected';
+      } else {
+        return send(res, 400, { error: 'Choose accept or reject.' });
+      }
+      request.updatedAt = new Date().toISOString();
+      writeData(data);
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/data' && req.method === 'PUT') {
       if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });

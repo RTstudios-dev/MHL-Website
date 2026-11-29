@@ -37,6 +37,40 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-brand .wm i{font-style:italic;color:var(--gold)}
 .top-brand img{width:42px;height:42px;object-fit:contain}
 .top-brand-title{display:flex;flex-direction:column;font-family:var(--disp);font-size:15px;line-height:1.05;color:var(--muted)}
+.transfer-caps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.transfer-caps>div{padding:14px;border:1px solid var(--line);background:var(--card)}
+.transfer-caps span{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.transfer-caps strong{display:block;margin-top:4px;color:var(--gold);font-size:22px}
+.transfer-panel{display:grid;gap:10px;margin:18px 0;padding:16px;border:1px solid var(--line);background:var(--card)}
+.transfer-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
+.transfer-panel-heading h2{font:500 26px var(--disp)}
+.transfer-player-row,.transfer-request-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.transfer-player-row>div,.transfer-request-row>div{display:grid;gap:2px}
+.transfer-player-row span,.transfer-request-row span{color:var(--muted);font-size:13px}
+.transfer-search{display:grid;gap:6px}
+.transfer-search input,.transfer-message textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit}
+.transfer-message textarea{min-height:90px;resize:vertical}
+.transfer-search-results{display:grid;gap:6px;max-height:220px;overflow:auto}
+.transfer-search-player{display:grid;gap:2px;width:100%;padding:10px 12px;border:1px solid var(--line);background:var(--paper);text-align:left;color:var(--ink)}
+.transfer-search-player:hover{border-color:var(--gold)}
+.transfer-search-player span{color:var(--muted);font-size:12px}
+.transfer-selected{display:flex;flex-wrap:wrap;gap:6px}
+.transfer-selected>span{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--gold);color:var(--ink)}
+.transfer-selected button{border:0;background:transparent;color:var(--gold);font-size:18px}
+.transfer-offers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.transfer-offers h3{grid-column:1/-1;font:500 18px var(--disp)}
+.transfer-offer{display:flex;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line)}
+.transfer-offer input{width:18px;min-height:18px}
+.transfer-offer span{display:grid}
+.transfer-offer small{color:var(--muted)}
+.transfer-message{display:grid;gap:6px}
+.transfer-budget-check{padding:8px;border:1px solid var(--danger,#e08474);color:var(--danger,#e08474);font-size:13px}
+.transfer-budget-check.valid{border-color:var(--gold);color:var(--gold)}
+@media(max-width:560px){
+  .transfer-caps{grid-template-columns:1fr}
+  .transfer-player-row,.transfer-request-row{align-items:flex-start;flex-wrap:wrap}
+  .transfer-offers{grid-template-columns:1fr}
+}
 .top-nav{position:relative;grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:clamp(8px,1vw,18px);min-width:0;overflow-x:auto;padding:4px 75px;scrollbar-width:thin}
 .top-nav a{position:relative;flex:0 0 auto;text-align:center;color:var(--muted);white-space:nowrap;font-size:clamp(12px,1.15vw,16px);transition:color .2s}
 .top-nav a:hover,.top-nav a[aria-current=page]{color:var(--gold)}
@@ -255,7 +289,7 @@ dialog.prompt-dialog::backdrop{background:#000b}
 .home{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:64px;align-items:start}
 .home .sbs{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
 .home-mast{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;margin:18px 0 52px}
-.home-mast .home-mark img{width:clamp(76px,10vw,128px);height:clamp(76px,10vw,128px);object-fit:cover;border-radius:50%;margin:0 auto}
+.home-mast .home-mark img{width:clamp(76px,10vw,128px);height:clamp(76px,10vw,128px);object-fit:contain;margin:0 auto}
 .home-mast .home-mark .wm{display:block;font-family:var(--disp);font-size:76px;line-height:1;color:var(--gold)}
 .home-mast h1{font-family:var(--disp);font-size:clamp(42px,6vw,76px);font-weight:900;line-height:1}
 .home-mast .facts{justify-content:center;margin-top:8px}

@@ -32,12 +32,14 @@
     if (!response.ok) throw new Error(result.error || 'Could not check team captain status.');
     if (!result.captainTeamId) return;
     const nav = document.querySelector('.top-nav');
-    if (nav.querySelector('a[href="/schedule"]')) return;
-    const link = document.createElement('a');
-    link.href = '/schedule';
-    link.textContent = 'Schedule';
-    if (current === '/schedule') link.setAttribute('aria-current', 'page');
-    nav.append(link);
+    for (const [href, text] of [['/schedule', 'Schedule'], ['/transfers', 'Transfers']]) {
+      if (nav.querySelector(`a[href="${href}"]`)) continue;
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = text;
+      if (current === href) link.setAttribute('aria-current', 'page');
+      nav.append(link);
+    }
   };
   const stopNotificationAnimation = () => {
     window.clearTimeout(notificationAnimationTimer);
@@ -316,6 +318,8 @@
   function dress(D) {
     const brandLogo = document.querySelector('.top-brand-logo');
     const brandWordmark = document.querySelector('.top-brand-mark .wm');
+    const homeLogo = document.querySelector('.home-mark-logo');
+    const homeWordmark = document.querySelector('.home-mark .wm');
     if (brandLogo) {
       if (D.hasLogo) {
         brandLogo.hidden = false;
@@ -324,6 +328,16 @@
       } else {
         brandLogo.hidden = true;
         if (brandWordmark) brandWordmark.hidden = false;
+      }
+    }
+    if (homeLogo) {
+      if (D.hasLogo) {
+        homeLogo.hidden = false;
+        homeLogo.src = D.logoUrl;
+        if (homeWordmark) homeWordmark.hidden = true;
+      } else {
+        homeLogo.hidden = true;
+        if (homeWordmark) homeWordmark.hidden = false;
       }
     }
     if (D.hasLogo) {
