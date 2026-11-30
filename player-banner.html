@@ -190,7 +190,7 @@
     '3-Goal Games', '5-Goal Games', '10-Goal Games',
     'Games With 100% Goal Percentage',
     '100% Save Percentage Games', '10-Save Games', '20-Save Games', '30-Save Games',
-    'Skater Value', 'Goalie Value',
+    'Donations', 'Skater Value', 'Goalie Value',
   ];
   let signup = null;
   let activeCategory = 'badges';
@@ -263,10 +263,8 @@
       onTarget: target => {
         if (!pendingTarget || !signup) return;
         if (target.category === 'badges') {
-          const slots = Array.isArray(signup.badgeSlots) ? [...signup.badgeSlots] : [];
-          while (slots.length < 3) slots.push('');
-          slots[target.slot] = pendingTarget.itemId;
-          signup.badgeSlots = slots.slice(0, 3);
+          signup.badgeSlots = window.MHLPlayerBanner.replaceBadgeSlot(
+            signup.badgeSlots, target.slot, pendingTarget.itemId);
           if (target.slot === 0) {
             window.MHLPlayerBanner.ensureConfig(signup).defaultBadgeCleared = !pendingTarget.itemId;
           }

@@ -81,6 +81,7 @@
           <option value="gamesWith10Saves">10+ save games</option>
           <option value="gamesWith20Saves">20+ save games</option>
           <option value="gamesWith30Saves">30+ save games</option>
+          <option value="donations">Donations</option>
           <option value="value">Value</option>
         </select>
       </label>
@@ -156,6 +157,7 @@
       gamesWith10Saves: count('gamesWith10Saves'),
       gamesWith20Saves: count('gamesWith20Saves'),
       gamesWith30Saves: count('gamesWith30Saves'),
+      donations: count('donations'),
     };
   };
   const P = (D.signups || []).map(player => {
@@ -230,6 +232,7 @@
     $('leaders').innerHTML = MHL.empty('No Season 2 players yet', 'Season 2 signups appear here once they are added.');
   }
   const euroFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const donationFormat = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
   const compactEuroFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
   const playerAvatar = (player, className = '') => player.photo
     ? `<img class="${className}" src="${esc(player.photo)}" alt="">`
@@ -253,7 +256,7 @@
     gamesWith100PercentGoalPercentage: '100% goal % games',
     gamesWith100PercentSavePercentage: '100% save % games',
     gamesWith10Saves: '10+ save games', gamesWith20Saves: '20+ save games',
-    gamesWith30Saves: '30+ save games', value: 'Value',
+    gamesWith30Saves: '30+ save games', donations: 'Donations', value: 'Value',
   };
   const SHORT_NAMES = {
     p: 'P', gamesPlayed: 'Games', w: 'W', l: 'L', g: 'G', vg: 'VG', a: 'A', s: 'S',
@@ -264,7 +267,8 @@
     gamesWith3Goals: '3+ goal games', gamesWith5Goals: '5+ goal games',
     gamesWith10Goals: '10+ goal games', gamesWith100PercentGoalPercentage: '100% goal % games',
     gamesWith100PercentSavePercentage: '100% save % games', gamesWith10Saves: '10+ save games',
-    gamesWith20Saves: '20+ save games', gamesWith30Saves: '30+ save games', value: 'Value',
+    gamesWith20Saves: '20+ save games', gamesWith30Saves: '30+ save games',
+    donations: 'Donations', value: 'Value',
   };
   const applyStatsSource = () => {
     document.body.classList.toggle('season2-theme', source === 'season2');
@@ -305,6 +309,7 @@
       return `${value.toFixed(1)}%`;
     if (['goalsPerGame', 'assistsPerGame', 'savesPerGame'].includes(metric))
       return value.toFixed(2);
+    if (metric === 'donations') return donationFormat.format(value);
     return metric === 'value' ? formatValue(value) : value;
   };
   const rank = () => {

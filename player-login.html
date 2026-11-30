@@ -107,6 +107,7 @@
     <div><span>Assists</span><strong id="profileAssists">0</strong></div>
     <div><span>W:L</span><strong id="profileWinsLosses">0:0</strong></div>
     <div><span>Points</span><strong id="profilePoints">0</strong></div>
+    <div><span>Donations</span><strong id="profileDonations">€0.00</strong></div>
   </div>
   <h3 class="profile-stat-heading" id="profileTrackedStatsTitle" hidden>Tracked Game Stats</h3>
   <div class="profile-stats profile-tracked-stats" id="profileTrackedStats" hidden>
@@ -211,6 +212,7 @@
   const profileAssists = document.getElementById('profileAssists');
   const profileWinsLosses = document.getElementById('profileWinsLosses');
   const profilePoints = document.getElementById('profilePoints');
+  const profileDonations = document.getElementById('profileDonations');
   const profileTrackedStatsTitle = document.getElementById('profileTrackedStatsTitle');
   const profileTrackedStats = document.getElementById('profileTrackedStats');
   const profileTrackedStatElements = {
@@ -311,6 +313,10 @@
     profileAssists.textContent = assists;
     profileWinsLosses.textContent = `${Number(trackedStats.wins) || 0}:${Number(trackedStats.losses) || 0}`;
     profilePoints.textContent = Number.isSafeInteger(signup.points) ? signup.points : 0;
+    profileDonations.textContent = new Intl.NumberFormat('en-IE', {
+      style: 'currency',
+      currency: 'EUR',
+    }).format(Number(trackedStats.donations) || 0);
     profileTrackedStatElements.goals.textContent = goals;
     profileTrackedStatElements.volleyGoals.textContent = Number(trackedStats.volleyGoals) || 0;
     profileTrackedStatElements.assists.textContent = assists;

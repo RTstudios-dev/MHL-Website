@@ -131,7 +131,7 @@
     if (!notifications.length) {
       const empty = document.createElement('li');
       empty.className = 'notification-empty';
-      empty.textContent = 'No new component unlocks yet.';
+      empty.textContent = 'No notifications yet.';
       list.append(empty);
       return;
     }
@@ -139,19 +139,24 @@
       const item = document.createElement('li');
       item.className = `notification-item${notification.read ? '' : ' unread'}`;
       const link = document.createElement('a');
-      const query = new URLSearchParams();
-      if (notification.category === 'pose') {
-        query.set('focus', 'pose');
-        query.set('pose', notification.componentId);
+      if (notification.category === 'transfers') {
+        link.href = '/transfers';
+        link.textContent = notification.title;
       } else {
-        query.set('category', notification.category);
-        query.set('item', notification.componentId);
-        if (notification.poseId) query.set('pose', notification.poseId);
+        const query = new URLSearchParams();
+        if (notification.category === 'pose') {
+          query.set('focus', 'pose');
+          query.set('pose', notification.componentId);
+        } else {
+          query.set('category', notification.category);
+          query.set('item', notification.componentId);
+          if (notification.poseId) query.set('pose', notification.poseId);
+        }
+        link.href = `/player-banner?${query.toString()}`;
+        link.textContent = notification.campaignId || notification.kind === 'badge-stage'
+          ? notification.title
+          : `${categories[notification.category] || 'Component'} unlocked: ${notification.title}`;
       }
-      link.href = `/player-banner?${query.toString()}`;
-      link.textContent = notification.campaignId || notification.kind === 'badge-stage'
-        ? notification.title
-        : `${categories[notification.category] || 'Component'} unlocked: ${notification.title}`;
       if (!notification.read) {
         const indicator = document.createElement('span');
         indicator.className = 'notification-unread-indicator';

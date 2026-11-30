@@ -36,6 +36,42 @@
     canvas.style.transform = `scale(${width / 849})`;
   };
 
+  const replaceBadgeSlot = (slots, slot, badgeId) => {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 3)
+      throw new RangeError('Badge slot must be between 0 and 2.');
+    const updated = Array.isArray(slots) ? slots.slice(0, 3) : [];
+    while (updated.length < 3) updated.push('');
+    updated[slot] = badgeId;
+    return updated;
+  };
+
+  const resolveBadgeTargetSlot = (fallbackSlot, event, canvas, targets) => {
+    if (!event || !canvas || !targets || !targets.length)
+      return fallbackSlot;
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height
+        || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY))
+      return fallbackSlot;
+
+    const x = (event.clientX - bounds.left) * 849 / bounds.width;
+    const y = (event.clientY - bounds.top) * 1200 / bounds.height;
+    let nearestSlot = fallbackSlot;
+    let nearestDistance = Infinity;
+    targets.forEach(target => {
+      if (x < target.x || x > target.x + target.width
+          || y < target.y || y > target.y + target.height)
+        return;
+      const centerX = target.x + target.width / 2;
+      const centerY = target.y + target.height / 2;
+      const distance = (x - centerX) ** 2 + (y - centerY) ** 2;
+      if (distance < nearestDistance) {
+        nearestSlot = target.slot;
+        nearestDistance = distance;
+      }
+    });
+    return nearestSlot;
+  };
+
   const render = (viewport, canvas, signup, options = {}) => {
     canvas.replaceChildren();
     if (!signup) return;
@@ -48,6 +84,7 @@
     const badgeScaleRatio = 184 / badgeImageSize;
     const targeting = ['badges', 'stats'].includes(options.targeting) ? options.targeting : '';
     const onTarget = typeof options.onTarget === 'function' ? options.onTarget : () => {};
+    const badgeTargetAreas = [];
     const clampScale = value => Math.max(0.1, Math.min(5, Number(value) || 1));
     const transformAt = (values, index, fallback, minScale = 0.1) => {
       const transform = Array.isArray(values) && values[index] && typeof values[index] === 'object'
@@ -70,7 +107,13 @@
       const select = event => {
         event.preventDefault();
         event.stopPropagation();
-        onTarget(target);
+        const selectedTarget = target.category === 'badges'
+          ? {
+            ...target,
+            slot: resolveBadgeTargetSlot(target.slot, event, canvas, badgeTargetAreas),
+          }
+          : target;
+        onTarget(selectedTarget);
       };
       const baseTransform = element.style.transform;
       const scaleOnHover = () => {
@@ -231,6 +274,13 @@
         target.style.top = `${transform.y}px`;
         target.style.width = `${badgeFrameSize * transform.scale}px`;
         target.style.height = `${badgeFrameSize * transform.scale}px`;
+        badgeTargetAreas.push({
+          slot: index,
+          x: transform.x,
+          y: transform.y,
+          width: badgeFrameSize * transform.scale,
+          height: badgeFrameSize * transform.scale,
+        });
         makeTarget(target, 'badges', { category: 'badges', slot: index });
         canvas.append(target);
       }
@@ -300,6 +350,12 @@
 
     const stats = signup.trackedStats || {};
     const statValue = stat => {
+      if (stat === 'Donations') {
+        return new Intl.NumberFormat('en-IE', {
+          style: 'currency',
+          currency: 'EUR',
+        }).format(Number(stats.donations) || 0);
+      }
       const values = {
         Goals: stats.goals, 'Volley Goals': stats.volleyGoals, Assists: stats.assists, Saves: stats.saves,
         Wins: stats.wins, Losses: stats.losses, 'Stick Saves': stats.stickSaves,
@@ -340,5 +396,11 @@
     fit(viewport, canvas);
   };
 
-  window.MHLPlayerBanner = { ensureConfig, fit, render };
+  window.MHLPlayerBanner = {
+    ensureConfig,
+    fit,
+    render,
+    replaceBadgeSlot,
+    resolveBadgeTargetSlot,
+  };
 })();

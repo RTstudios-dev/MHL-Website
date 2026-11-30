@@ -60,6 +60,7 @@
     <span class="home-player-result-text">
       <strong>${esc(name)}</strong>
       <small>Discord: ${esc(player.discord || 'username unavailable')}</small>
+      <small>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)}</small>
       ${teamName ? `<small>Team: ${esc(teamName)}</small>` : ''}
     </span>`;
     const image = button.querySelector('.home-player-result-avatar img');

@@ -292,9 +292,14 @@
       ? `${MHL.badge(currentTeam, 'md')}${MHL.teamLink(currentTeam)}`
       : '<span>No team assigned</span>';
     const profilePoints = Number.isSafeInteger(signup.points) ? signup.points : 0;
+    const donationTotal = Number(player.trackedStats && player.trackedStats.donations) || 0;
     $('homePlayerDetailStats').innerHTML = [
       statPanel('Pug game stats', trackedStatItems(player.trackedStats || {}, profilePoints)),
       statPanel('Season 2 game stats', trackedStatItems(player.season2TrackedStats || {})),
+      statPanel('Supporter stats', [[
+        'Donations',
+        new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(donationTotal),
+      ]]),
     ].join('');
 
     const bannerCanvas = $('homePlayerBannerCanvas');

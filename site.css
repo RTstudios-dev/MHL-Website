@@ -51,7 +51,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .transfer-search input,.transfer-message textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit}
 .transfer-message textarea{min-height:90px;resize:vertical}
 .transfer-search-wrap{position:relative;z-index:4}
-.transfer-player-dropdown{z-index:6;max-height:300px;background:var(--card)}
+.transfer-search-wrap:focus-within{z-index:100}
+.transfer-player-dropdown{z-index:101;max-height:300px;background-color:var(--paper);opacity:1}
 .transfer-selected-group{display:grid;gap:8px}
 .transfer-selected-group h3{font:500 18px var(--disp)}
 .transfer-selected-players{display:grid;gap:6px}
@@ -425,16 +426,17 @@ dialog.prompt-dialog::backdrop{background:#000b}
 .tbl.mini{min-width:0}
 .tbl.mini .team{min-width:0;font-size:15px}
 .home .tbl-wrap{overflow:visible}
-.home .tbl.mini,.home .tbl.mini tbody{display:table;width:100%;table-layout:fixed}
+.home .tbl.mini{display:table;width:100%;table-layout:fixed}
+.home .tbl.mini tbody{display:table-row-group}
 .home .tbl.mini thead{display:table-header-group}
 .home .tbl.mini tbody tr{display:table-row;padding:0}
 .home .tbl.mini th,.home .tbl.mini td{display:table-cell;padding:8px 6px}
 .home .tbl.mini tbody td::before{display:none;content:none}
 .home .tbl.mini th:first-child,.home .tbl.mini td:first-child{width:34px}
 .home .tbl.mini th:nth-child(3),.home .tbl.mini td:nth-child(3){width:54px}
-.home .tbl.mini th:nth-child(4),.home .tbl.mini td:nth-child(4){width:72px}
+.home .tbl.mini th:nth-child(4),.home .tbl.mini td:nth-child(4){width:96px;padding-left:14px}
 .home .tbl.mini .team{gap:6px;font-size:clamp(10px,1.2vw,14px)}
-.home .tbl.mini .team>a{min-width:0;overflow-wrap:anywhere}
+.home .tbl.mini .team>a{min-width:0;overflow-wrap:break-word}
 .home .tbl.mini .pts{width:auto;font-size:clamp(16px,1.8vw,22px)}
 .form{display:inline-flex;gap:4px}
 .fm{width:22px;height:22px;display:grid;place-items:center;font-size:10px;font-weight:600;letter-spacing:.04em;border:1px solid var(--line);color:var(--muted)}
@@ -555,6 +557,45 @@ dialog.prompt-dialog::backdrop{background:#000b}
   .tbl.mini:not(.player-stats-table) tbody td:nth-child(2){grid-column:span 2}
 }
 @media (max-width:560px){
+  .home .tbl.mini{display:block;width:100%}
+  .home .tbl.mini thead{display:none}
+  .home .tbl.mini tbody{display:block;width:100%}
+  .home .tbl.mini tbody tr{
+    display:grid;
+    grid-template-columns:32px minmax(0,1fr) minmax(0,1fr);
+    align-items:center;
+    gap:8px 24px;
+    padding:10px 0;
+    border-bottom:1px solid var(--line)
+  }
+  .home .tbl.mini tbody td{
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    width:auto;
+    padding:4px 0;
+    text-align:left;
+    border:0;
+    overflow-wrap:break-word
+  }
+  .home .tbl.mini tbody td::before{
+    content:attr(data-label);
+    margin-bottom:4px;
+    color:var(--muted);
+    font-family:var(--body);
+    font-size:10px;
+    letter-spacing:.12em;
+    text-transform:uppercase
+  }
+  .home .tbl.mini tbody td:first-child{grid-column:1;grid-row:1;align-self:start}
+  .home .tbl.mini tbody td:first-child::before{display:none}
+  .home .tbl.mini tbody td:nth-child(2){grid-column:2/-1;grid-row:1}
+  .home .tbl.mini tbody td:nth-child(3){grid-column:2;grid-row:2}
+  .home .tbl.mini tbody td:nth-child(4){grid-column:3;grid-row:2;padding-left:8px}
+  .home .tbl.mini .team{min-width:0;white-space:normal}
+  .home .tbl.mini .team>a{overflow-wrap:break-word}
+}
+@media (max-width:560px){
   .mtop{padding:10px 12px 10px 16px}
 
   .top-brand .wm{font-size:30px}
@@ -668,6 +709,8 @@ body::before{
 .top-nav{justify-content:center;gap:clamp(10px,1.45vw,22px);padding:4px 8px;scrollbar-width:none}
 .top-nav::-webkit-scrollbar{display:none}
 .top-nav a{
+  display:inline-flex;
+  align-items:center;
   padding:7px 0;
   color:#aab8c5;
   font-size:clamp(10px,.9vw,12px);
@@ -675,7 +718,7 @@ body::before{
   letter-spacing:.1em
 }
 .top-nav a:hover,.top-nav a[aria-current=page]{color:#fff}
-.top-nav a[aria-current=page]::after{top:calc(100% + 5px);height:3px;box-shadow:0 0 12px rgba(216,177,93,.42)}
+.top-nav a[aria-current=page]::after{top:auto;bottom:0;height:2px;box-shadow:none}
 .top-actions .top-signup{box-shadow:0 5px 16px rgba(216,177,93,.18)}
 .main{max-width:1380px;padding-top:clamp(28px,4.4vw,58px)}
 .btn{

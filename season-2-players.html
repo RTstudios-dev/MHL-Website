@@ -36,7 +36,7 @@
 .signup-table.has-action th:nth-child(7),.signup-table.has-action td:nth-child(7){width:10%}
 .signup-table.has-action th:nth-child(8),.signup-table.has-action td:nth-child(8){width:10%}
 .signup-table .name-cell{min-width:0}
-.signup-table .signup-person b{min-width:0;overflow-wrap:anywhere}
+.signup-table .signup-person b{min-width:0;overflow-wrap:break-word}
 .signup-table .edit-cell{width:1%;white-space:nowrap}
 .own-signup .signup-table.has-action th:last-child,.own-signup .signup-table.has-action td:last-child{width:160px}
 .signup-table .value-cell{font-family:var(--disp);font-size:24px;color:var(--gold)}
@@ -51,6 +51,7 @@
 .cap-item span{color:var(--muted);font-size:14px}
 .cap-item strong{font-family:var(--disp);font-weight:500;font-size:26px;color:var(--gold)}
 .sign-in-entry{width:100%;min-height:84px;font-size:14px}
+@media(max-width:1280px){.signup-table .name-cell{grid-column:1/-1}}
 @media(max-width:700px){
   .signup-table,.signup-table tbody{display:block;width:100%;min-width:0}
   .signup-table thead{display:none}

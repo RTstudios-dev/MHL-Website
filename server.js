@@ -10,6 +10,7 @@
 //   MHL_STATS_SFTP_CONFIG optional SFTP sources for pulling pending game-stat JSON
 //   MHL_STATS_SFTP_POLL_SECONDS polling interval for SFTP sources; default 60
 //   MHL_STATS_PUSH_KEY   optional key for the server-script stats import endpoint
+//   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, MHL_PRO_PUBLIC_ORIGIN configure MHL Pro payments
 //   The public mod roster endpoint exposes linked Steam IDs, player values, tracked stats, and the Ice Cap.
 //   NODE_ENV=production  won't start without a password
 //   TRUST_PROXY=1        set when behind a proxy so the login lockout sees the real ip
@@ -28,18 +29,23 @@ const STEAM_APP_ID = '2994020';
 const STEAM_TICKET_IDENTITY = 'mhlwebsite.rtstudios.uk';
 const MHL_MOD_API_KEY = (process.env.MHL_MOD_API_KEY || '').trim();
 const MHL_STATS_PUSH_KEY = (process.env.MHL_STATS_PUSH_KEY || '').trim();
+const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY || '').trim();
+const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+const MHL_PRO_PUBLIC_ORIGIN = (process.env.MHL_PRO_PUBLIC_ORIGIN || '').trim();
+const Stripe = STRIPE_SECRET_KEY ? require('stripe') : null;
 // league logo: logo.png, logo.webp or logo.jpg next to server.js (optional)
 const LOGO_TYPES = { png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' };
 const findLogo = () => { for (const ext of Object.keys(LOGO_TYPES)) { const file = path.join(DIR, 'logo.' + ext); if (fs.existsSync(file)) return { file, url: '/logo.' + ext, type: LOGO_TYPES[ext] }; } return null; };
 const PROD = process.env.NODE_ENV === 'production';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const stripeClient = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 const MAX_STATS_IMPORT_LOGS = 500;
 const MAX_STATS_IMPORT_BYTES = 20_000_000;
 const MAX_TRACKED_STAT_GAMES = 20;
 const MAX_BANNER_NOTIFICATIONS = 100;
 const MAX_OBSERVED_BANNER_UNLOCKS = 5000;
 const DEFAULT_STATS_POINT_REQUIREMENTS = { goals: 1, assists: 1, saves: 2 };
-const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [] };
+const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
 
 const trimTrackedStatGames = games => {
   let pugGames = 0;
@@ -195,6 +201,7 @@ const STATIC = {
   '/game-login': ['game-login.html', HTML],
   '/player-card-preview': ['player-card-preview.html', HTML],
   '/season-2-players': ['season-2-players.html', HTML],
+  '/mhl-pro': ['mhl-pro.html', HTML],
   '/news': ['news.html', HTML],
   '/rules': ['rules.html', HTML],
   '/admin': ['admin.html', HTML],
@@ -415,16 +422,171 @@ const readRawLimited = (req, max) => new Promise((resolve, reject) => {
 const readBody = async (req, max = 1_000_000) => (await readRaw(req, max)).toString();
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, max = 9999) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, max) : 0; };
+const MHL_PRO_TIERS = Object.freeze({
+  pro: { name: 'MHL Pro', amount: 150 },
+  deluxe: { name: 'MHL Pro Deluxe', amount: 500 },
+  elite: { name: 'MHL Pro Elite', amount: 1000 },
+});
+const MHL_PRO_PLAYER_GROUPS = Object.freeze([
+  { id: 'mhl-pro', tierKey: 'pro' },
+  { id: 'mhl-pro-deluxe', tierKey: 'deluxe' },
+  { id: 'mhl-pro-elite', tierKey: 'elite' },
+]);
+const MHL_PRO_PLAYER_GROUP_IDS = new Set(MHL_PRO_PLAYER_GROUPS.map(group => group.id));
+const MHL_PRO_AUTO_GRANT_STATUSES = new Set(['active', 'trialing']);
+const MHL_PRO_DONATION_AMOUNTS = [100, 500, 1000, 2000];
+const MHL_PRO_CUSTOM_DONATION_MIN_AMOUNT = 100;
+const MHL_PRO_CUSTOM_DONATION_MAX_AMOUNT = 99_999_999;
+const isMhlProDonationAmount = amount =>
+  Number.isSafeInteger(amount) &&
+  (MHL_PRO_DONATION_AMOUNTS.includes(amount) ||
+    (amount >= MHL_PRO_CUSTOM_DONATION_MIN_AMOUNT &&
+     amount <= MHL_PRO_CUSTOM_DONATION_MAX_AMOUNT));
+const MHL_PRO_STATUSES = new Set([
+  'active', 'trialing', 'past_due', 'incomplete', 'incomplete_expired',
+  'unpaid', 'paused', 'canceled',
+]);
+const cleanMhlProDisplayName = value =>
+  String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+const mhlProPublicOrigin = () => {
+  try {
+    const origin = new URL(MHL_PRO_PUBLIC_ORIGIN);
+    if ((PROD && origin.protocol !== 'https:') ||
+        (origin.protocol !== 'https:' && !(origin.protocol === 'http:' &&
+          ['localhost', '127.0.0.1'].includes(origin.hostname))) ||
+        origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password)
+      return '';
+    return origin.origin;
+  } catch {
+    return '';
+  }
+};
+const mhlProPaymentsReady = () =>
+  !!stripeClient && !!STRIPE_WEBHOOK_SECRET && !!mhlProPublicOrigin();
+const normalizeMhlPro = raw => {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const normalizePerks = perks => (Array.isArray(perks) ? perks : [])
+    .slice(0, 40)
+    .map(perk => String(perk ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240))
+    .filter(Boolean);
+  const rawTiers = source.tiers && typeof source.tiers === 'object' && !Array.isArray(source.tiers)
+    ? source.tiers : {};
+  const tiers = Object.fromEntries(Object.entries(MHL_PRO_TIERS).map(([key, defaults]) => {
+    const tier = rawTiers[key] && typeof rawTiers[key] === 'object' && !Array.isArray(rawTiers[key])
+      ? rawTiers[key] : {};
+    return [key, {
+      name: str(tier.name, 60) || defaults.name,
+      perks: normalizePerks(tier.perks),
+    }];
+  }));
+  const members = (Array.isArray(source.members) ? source.members : []).slice(-5000)
+    .map(member => {
+      const item = member && typeof member === 'object' ? member : {};
+      const tierKey = Object.prototype.hasOwnProperty.call(MHL_PRO_TIERS, item.tierKey)
+        ? item.tierKey : '';
+      const status = MHL_PRO_STATUSES.has(item.status) ? item.status : 'incomplete';
+      return {
+        subscriptionId: str(item.subscriptionId, 255),
+        customerId: str(item.customerId, 255),
+        steamId: /^\d{17}$/.test(String(item.steamId || '')) ? String(item.steamId) : '',
+        signupId: str(item.signupId, 40),
+        tierKey,
+        displayName: cleanMhlProDisplayName(item.displayName),
+        status,
+        currentPeriodEnd: str(item.currentPeriodEnd, 40),
+        cancelAtPeriodEnd: item.cancelAtPeriodEnd === true,
+        startedAt: str(item.startedAt, 40),
+        updatedAt: str(item.updatedAt, 40),
+      };
+    })
+    .filter(member => member.subscriptionId && member.tierKey && member.steamId && member.displayName);
+  const donations = (Array.isArray(source.donations) ? source.donations : []).slice(-5000)
+    .map(donation => {
+      const item = donation && typeof donation === 'object' ? donation : {};
+      const amount = Number(item.amount);
+      return {
+        paymentIntentId: str(item.paymentIntentId, 255),
+        checkoutSessionId: str(item.checkoutSessionId, 255),
+        customerId: str(item.customerId, 255),
+        steamId: /^\d{17}$/.test(String(item.steamId || '')) ? String(item.steamId) : '',
+        signupId: str(item.signupId, 40),
+        displayName: cleanMhlProDisplayName(item.displayName),
+        amount: isMhlProDonationAmount(amount) ? amount : 0,
+        currency: ['eur', 'gbp'].includes(item.currency) ? item.currency : '',
+        paidAt: str(item.paidAt, 40),
+      };
+    })
+    .filter(donation => (donation.paymentIntentId || donation.checkoutSessionId) &&
+      donation.displayName && donation.amount && donation.currency);
+  const subscriptionPayments = (Array.isArray(source.subscriptionPayments)
+    ? source.subscriptionPayments : []).slice(-5000)
+    .map(payment => {
+      const item = payment && typeof payment === 'object' ? payment : {};
+      const amount = Number(item.amount);
+      return {
+        invoiceId: str(item.invoiceId, 255),
+        subscriptionId: str(item.subscriptionId, 255),
+        steamId: /^\d{17}$/.test(String(item.steamId || '')) ? String(item.steamId) : '',
+        signupId: str(item.signupId, 40),
+        displayName: cleanMhlProDisplayName(item.displayName),
+        amount: Number.isSafeInteger(amount) && amount > 0 &&
+          amount <= MHL_PRO_CUSTOM_DONATION_MAX_AMOUNT ? amount : 0,
+        currency: item.currency === 'eur' ? 'eur' : '',
+        paidAt: str(item.paidAt, 40),
+      };
+    })
+    .filter(payment => payment.invoiceId && payment.subscriptionId &&
+      (payment.steamId || payment.signupId) && payment.displayName &&
+      payment.amount && payment.currency);
+  const rawDonationTotals = source.donationTotals &&
+    typeof source.donationTotals === 'object' && !Array.isArray(source.donationTotals)
+    ? source.donationTotals : null;
+  const donationTotals = {};
+  if (rawDonationTotals) {
+    for (const [signupId, value] of Object.entries(rawDonationTotals).slice(-5000)) {
+      const amount = Number(value);
+      const id = str(signupId, 40);
+      if (id && Number.isSafeInteger(amount) && amount >= 0)
+        donationTotals[id] = amount;
+    }
+  } else {
+    for (const payment of [...donations, ...subscriptionPayments]) {
+      if (payment.currency !== 'eur' || !payment.signupId) continue;
+      donationTotals[payment.signupId] = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        (donationTotals[payment.signupId] || 0) + payment.amount,
+      );
+    }
+  }
+  const processedEventIds = [...new Set((Array.isArray(source.processedEventIds)
+    ? source.processedEventIds : []).map(id => str(id, 255)).filter(Boolean))].slice(-5000);
+  return {
+    donationPerks: normalizePerks(source.donationPerks),
+    tiers,
+    members,
+    donations,
+    subscriptionPayments,
+    donationTotals,
+    processedEventIds,
+  };
+};
 const BADGE_REQUIREMENT_KEYS = [
   'goals', 'volleyGoals', 'assists', 'saves', 'wins', 'losses',
   'stickSaves', 'bodySaves', 'passes', 'gamesPlayed', 'shots',
-  'goalPercentage', 'savePercentage', 'goalieGames', 'skaterGames', 'points', 'gamesScoredIn',
+  'goalPercentage', 'savePercentage', 'goalieGames', 'skaterGames', 'points', 'donations', 'gamesScoredIn',
   'gamesWith3Goals', 'gamesWith5Goals', 'gamesWith10Goals',
   'gamesWith100PercentGoalPercentage', 'gamesWith100PercentSavePercentage',
   'gamesWith10Saves', 'gamesWith20Saves', 'gamesWith30Saves',
 ];
+const statRequirementValue = (key, value) => {
+  if (key !== 'donations') return num(value, Number.MAX_SAFE_INTEGER);
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0
+    ? Math.min(Math.round(amount * 100) / 100, MHL_PRO_CUSTOM_DONATION_MAX_AMOUNT / 100)
+    : 0;
+};
 const badgeRequirementsFor = requirements => Object.fromEntries(
-  BADGE_REQUIREMENT_KEYS.map(key => [key, num(requirements && requirements[key], Number.MAX_SAFE_INTEGER)]));
+  BADGE_REQUIREMENT_KEYS.map(key => [key, statRequirementValue(key, requirements && requirements[key])]));
 const signupValues = signup => ({
   skaterValue: num(signup.skaterValue ?? signup.value, Number.MAX_SAFE_INTEGER),
   goalieValue: num(signup.goalieValue ?? signup.value, Number.MAX_SAFE_INTEGER),
@@ -888,8 +1050,9 @@ const emptyTrackedStats = () => ({
   gamesScoredIn: 0, gamesWith3Goals: 0, gamesWith5Goals: 0, gamesWith10Goals: 0,
   gamesWith100PercentSavePercentage: 0,
   gamesWith10Saves: 0, gamesWith20Saves: 0, gamesWith30Saves: 0,
+  donations: 0,
 });
-const TRACKED_STAT_KEYS = new Set(Object.keys(emptyTrackedStats()));
+const TRACKED_STAT_KEYS = new Set(Object.keys(emptyTrackedStats()).filter(key => key !== 'donations'));
 const ensureTrackedStatsGame = (data, report) => {
   data.trackedStatGames = Array.isArray(data.trackedStatGames)
     ? data.trackedStatGames
@@ -952,7 +1115,28 @@ const trackedStatsFor = (data, signupId, seasonTwo = false) => {
     gamesWith10Saves: num(raw && raw.gamesWith10Saves, Number.MAX_SAFE_INTEGER),
     gamesWith20Saves: num(raw && raw.gamesWith20Saves, Number.MAX_SAFE_INTEGER),
     gamesWith30Saves: num(raw && raw.gamesWith30Saves, Number.MAX_SAFE_INTEGER),
+    donations: totalDonationCentsForSignup(data, signupId) / 100,
   };
+};
+const totalDonationCentsForSignup = (data, signupId) => {
+  const signup = (data.signups || []).find(item => item.id === signupId);
+  const steamId = signup ? signupSteamId(signup) : '';
+  const total = data.mhlPro.donationTotals[signupId] || 0;
+  const unassignedPayments = [
+    ...(data.mhlPro.donations || []),
+    ...(data.mhlPro.subscriptionPayments || []),
+  ].filter(payment => payment.currency === 'eur' && !payment.signupId &&
+    !!steamId && payment.steamId === steamId);
+  return unassignedPayments.reduce((amount, payment) =>
+    Math.min(Number.MAX_SAFE_INTEGER, amount + payment.amount), total);
+};
+const addMhlProDonationTotal = (mhlPro, signupId, amount) => {
+  const id = str(signupId, 40);
+  if (!id) return;
+  mhlPro.donationTotals[id] = Math.min(
+    Number.MAX_SAFE_INTEGER,
+    (mhlPro.donationTotals[id] || 0) + amount,
+  );
 };
 const historicalRoleGames = (gamesPlayed, goals, saves) => {
   if (goals < 3 && saves > 15) return { goalieGames: gamesPlayed, skaterGames: 0 };
@@ -1075,6 +1259,16 @@ const isSeason1Player = (data, signup) => {
   return !!linkedPlayer && ids.has(linkedPlayer.id);
 };
 const isInPlayerGroup = (data, signup, groupId) => {
+  const mhlProGroup = MHL_PRO_PLAYER_GROUPS.find(group => group.id === groupId);
+  if (mhlProGroup) {
+    const steamId = signupSteamId(signup);
+    const matchesSignup = item => item.signupId === signup.id ||
+      (!!steamId && item.steamId === steamId);
+    return (data.mhlPro.members || []).some(member =>
+      member.tierKey === mhlProGroup.tierKey &&
+      MHL_PRO_AUTO_GRANT_STATUSES.has(member.status) &&
+      matchesSignup(member));
+  }
   const group = (data.playerGroups || []).find(item => item.id === groupId);
   if (!group) return false;
   if (group.playerIds.includes(signup.id)) return true;
@@ -1114,10 +1308,14 @@ const statRequirementsMet = (data, signup, requirements, requireAllStats) => {
     gamesWith10Saves: stats.gamesWith10Saves,
     gamesWith20Saves: stats.gamesWith20Saves,
     gamesWith30Saves: stats.gamesWith30Saves,
+    donations: stats.donations,
     points: configuredPointsFor(data, signup, stats),
   };
   const required = Object.entries(available)
-    .map(([key, value]) => [num(requirements && requirements[key], Number.MAX_SAFE_INTEGER), value])
+    .map(([key, value]) => key === 'donations'
+      ? [Math.round(statRequirementValue(key, requirements && requirements[key]) * 100),
+        Math.round(value * 100)]
+      : [statRequirementValue(key, requirements && requirements[key]), value])
     .filter(([threshold]) => threshold > 0);
   if (!required.length) return true;
   return requireAllStats === false
@@ -1161,7 +1359,7 @@ const badgeProgressFor = (data, signup, badge) => {
   for (let index = 1; index < stages.length; index++) {
     const stage = stages[index];
     const hasRequirements = BADGE_REQUIREMENT_KEYS.some(key =>
-      num(stage.requirements && stage.requirements[key], Number.MAX_SAFE_INTEGER) > 0);
+      statRequirementValue(key, stage.requirements && stage.requirements[key]) > 0);
     if (!hasRequirements
         || !statRequirementsMet(data, signup, stage.requirements, stage.requireAllStats))
       break;
@@ -1238,6 +1436,7 @@ const bannerStatRankings = (data, currentSignup) => {
       '3-Goal Games': stats.gamesWith3Goals,
       '5-Goal Games': stats.gamesWith5Goals,
       '10-Goal Games': stats.gamesWith10Goals,
+      Donations: stats.donations,
       '100% Save Percentage Games': stats.gamesWith100PercentSavePercentage,
       '10-Save Games': stats.gamesWith10Saves,
       '20-Save Games': stats.gamesWith20Saves,
@@ -1256,7 +1455,7 @@ const bannerStatRankings = (data, currentSignup) => {
   const statNames = [
     'Goals', 'Volley Goals', 'Assists', 'Saves', 'Wins', 'Losses', 'Stick Saves', 'Body Saves',
     'Passes', 'Games Played', 'Shots', 'Goal Percentage', 'Goalie Games', 'Skater Games',
-    'Save Percentage', 'Games Scored In', 'Games With 100% Goal Percentage',
+    'Save Percentage', 'Games Scored In', 'Donations', 'Games With 100% Goal Percentage',
     '3-Goal Games', '5-Goal Games', '10-Goal Games',
     '100% Save Percentage Games', '10-Save Games', '20-Save Games', '30-Save Games',
     'Skater Value', 'Goalie Value',
@@ -1395,6 +1594,7 @@ const sanitizeBannerConfig = value => {
   };
 };
 const BANNER_NOTIFICATION_CATEGORIES = new Set(['badges', 'pose', 'helmet', 'torso', 'stick', 'border']);
+const PLAYER_NOTIFICATION_CATEGORIES = new Set([...BANNER_NOTIFICATION_CATEGORIES, 'transfers']);
 const BANNER_NOTIFICATION_COLLECTIONS = {
   badges: 'badges',
   pose: 'bannerPoses',
@@ -1419,13 +1619,13 @@ const sanitizeBannerNotificationState = value => {
       const id = str(notification.id, 80);
       const componentId = str(notification.componentId, 40);
       const title = str(notification.title, 120);
-      if (!BANNER_NOTIFICATION_CATEGORIES.has(category) || !id || !componentId || !title) return null;
+      if (!PLAYER_NOTIFICATION_CATEGORIES.has(category) || !id || !componentId || !title) return null;
       return {
         id,
         category,
         componentId,
         title,
-        kind: notification.kind === 'badge-stage' ? 'badge-stage' : '',
+        kind: ['badge-stage', 'transfer-request'].includes(notification.kind) ? notification.kind : '',
         description: String(notification.description ?? '').trim().slice(0, 500),
         campaignId: str(notification.campaignId, 40),
         poseId: str(notification.poseId, 40),
@@ -1483,6 +1683,30 @@ const appendBannerCampaignNotification = (signup, component, campaign) => {
   });
   state.notifications = state.notifications.slice(-MAX_BANNER_NOTIFICATIONS);
   return true;
+};
+const appendTransferNotification = (data, signupId, requestId, title, description) => {
+  const signup = data.signups.find(item => item.id === signupId);
+  if (!signup) return false;
+  signup.bannerNotificationState = sanitizeBannerNotificationState(signup.bannerNotificationState);
+  signup.bannerNotificationState.notifications.push({
+    id: crypto.randomUUID(),
+    category: 'transfers',
+    componentId: requestId,
+    title: str(title, 120),
+    kind: 'transfer-request',
+    description: String(description || '').trim().slice(0, 500),
+    campaignId: '',
+    poseId: '',
+    createdAt: new Date().toISOString(),
+    read: false,
+  });
+  signup.bannerNotificationState.notifications =
+    signup.bannerNotificationState.notifications.slice(-MAX_BANNER_NOTIFICATIONS);
+  return true;
+};
+const appendTransferNotificationToCaptain = (data, teamId, requestId, title, description) => {
+  const team = data.season2Teams.find(item => item.id === teamId);
+  return team && appendTransferNotification(data, team.captainSignupId, requestId, title, description);
 };
 const deliverBannerCampaignsForSignup = (data, signup, components = unlockedBannerComponentsFor(data, signup)) => {
   signup.bannerNotificationState = sanitizeBannerNotificationState(signup.bannerNotificationState);
@@ -1670,7 +1894,7 @@ function sanitize(d) {
   const playerGroups = (Array.isArray(d.playerGroups) ? d.playerGroups : []).slice(0, 100).map(source => {
     if (!source || typeof source !== 'object') return null;
     const id = str(source.id, 40) || crypto.randomUUID();
-    if (playerGroupIds.has(id)) return null;
+    if (playerGroupIds.has(id) || MHL_PRO_PLAYER_GROUP_IDS.has(id)) return null;
     playerGroupIds.add(id);
     const memberIds = new Set();
     const groupPlayerIds = (Array.isArray(source.playerIds) ? source.playerIds : [])
@@ -1683,7 +1907,10 @@ function sanitize(d) {
       playerIds: groupPlayerIds,
     };
   }).filter(Boolean);
-  const validPlayerGroupIds = new Set(playerGroups.map(group => group.id));
+  const validPlayerGroupIds = new Set([
+    ...playerGroups.map(group => group.id),
+    ...MHL_PRO_PLAYER_GROUP_IDS,
+  ]);
   const normalizePlayerGroupIds = value => [...new Set((Array.isArray(value) ? value : [])
     .slice(0, 100)
     .map(groupId => str(groupId, 40))
@@ -1921,6 +2148,7 @@ function sanitize(d) {
     bannedSteamIds, playerListExclusions, season1PlayerIds, playerGroups,
     bannerPoses, bannerSprites, backgroundSprites, helmetSprites, torsoSprites, stickSprites, puckSprites, borderSprites,
     bannerLayers, bannerDefaults,
+    mhlPro: normalizeMhlPro(d.mhlPro),
     trackedStatsMigrationVersion: num(d.trackedStatsMigrationVersion),
   };
 }
@@ -1982,6 +2210,7 @@ const writeData = d => {
 const readData = () => {
   const stored = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   const data = { ...EMPTY, ...stored };
+  data.mhlPro = normalizeMhlPro(stored.mhlPro);
   let changed = false;
   if (!Array.isArray(stored.season2Teams)) {
     const teams = Array.isArray(stored.teams) ? stored.teams : [];
@@ -1998,6 +2227,147 @@ const readData = () => {
   }
   if (changed) writeData(data);
   return data;
+};
+const stripeObjectId = value =>
+  typeof value === 'string' ? value : value && typeof value.id === 'string' ? value.id : '';
+const stripeDate = seconds => {
+  const timestamp = Number(seconds);
+  return Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp < 8_640_000_000_000
+    ? new Date(timestamp * 1000).toISOString()
+    : '';
+};
+const upsertMhlProMember = (mhlPro, subscription, fallbackMetadata = {}) => {
+  const subscriptionId = stripeObjectId(subscription && subscription.id);
+  if (!subscriptionId) return;
+  const existing = mhlPro.members.find(member => member.subscriptionId === subscriptionId);
+  const metadata = {
+    ...fallbackMetadata,
+    ...(subscription && subscription.metadata && typeof subscription.metadata === 'object'
+      ? subscription.metadata : {}),
+  };
+  const tierKey = Object.prototype.hasOwnProperty.call(MHL_PRO_TIERS, metadata.mhl_pro_tier)
+    ? metadata.mhl_pro_tier : existing && existing.tierKey;
+  const steamId = /^\d{17}$/.test(String(metadata.mhl_pro_steam_id || ''))
+    ? String(metadata.mhl_pro_steam_id)
+    : existing && existing.steamId;
+  const displayName = cleanMhlProDisplayName(metadata.mhl_pro_display_name) ||
+    (existing && existing.displayName) || '';
+  if (!tierKey || !steamId || !displayName) return;
+  const status = MHL_PRO_STATUSES.has(subscription.status)
+    ? subscription.status
+    : existing && existing.status || 'incomplete';
+  const now = new Date().toISOString();
+  const member = {
+    subscriptionId,
+    customerId: stripeObjectId(subscription.customer) || (existing && existing.customerId) || '',
+    steamId,
+    signupId: str(metadata.mhl_pro_signup_id, 40) || (existing && existing.signupId) || '',
+    tierKey,
+    displayName,
+    status,
+    currentPeriodEnd: stripeDate(subscription.current_period_end) ||
+      (existing && existing.currentPeriodEnd) || '',
+    cancelAtPeriodEnd: subscription.cancel_at_period_end === true ||
+      (subscription.cancel_at_period_end === undefined && existing && existing.cancelAtPeriodEnd === true),
+    startedAt: stripeDate(subscription.created) || (existing && existing.startedAt) || now,
+    updatedAt: now,
+  };
+  if (existing) Object.assign(existing, member);
+  else mhlPro.members.push(member);
+};
+const processMhlProStripeEvent = event => {
+  const data = readData();
+  const mhlPro = normalizeMhlPro(data.mhlPro);
+  if (mhlPro.processedEventIds.includes(event.id)) return;
+  const object = event.data && event.data.object;
+  if (event.type === 'checkout.session.completed' ||
+      event.type === 'checkout.session.async_payment_succeeded') {
+    if (object && object.mode === 'payment' && object.payment_status === 'paid' &&
+        object.metadata && object.metadata.mhl_pro_kind === 'donation') {
+      const amount = Number(object.amount_total);
+      const displayName = cleanMhlProDisplayName(object.metadata.mhl_pro_display_name);
+      const checkoutSessionId = str(object.id, 255);
+      const paymentIntentId = stripeObjectId(object.payment_intent);
+      const signupId = str(object.metadata.mhl_pro_signup_id, 40);
+      if (isMhlProDonationAmount(amount) && object.currency === 'eur' &&
+          displayName && checkoutSessionId &&
+          !mhlPro.donations.some(donation =>
+            donation.checkoutSessionId === checkoutSessionId ||
+            (paymentIntentId && donation.paymentIntentId === paymentIntentId))) {
+        mhlPro.donations.push({
+          paymentIntentId,
+          checkoutSessionId,
+          customerId: stripeObjectId(object.customer),
+          steamId: /^\d{17}$/.test(String(object.metadata.mhl_pro_steam_id || ''))
+            ? String(object.metadata.mhl_pro_steam_id) : '',
+          signupId,
+          displayName,
+          amount,
+          currency: 'eur',
+          paidAt: stripeDate(object.created) || stripeDate(event.created) || new Date().toISOString(),
+        });
+        addMhlProDonationTotal(mhlPro, signupId, amount);
+      }
+    } else if (object && object.mode === 'subscription' && object.subscription) {
+      const subscriptionId = stripeObjectId(object.subscription);
+      const metadata = object.metadata && typeof object.metadata === 'object' ? object.metadata : {};
+      upsertMhlProMember(mhlPro, {
+        id: subscriptionId,
+        customer: object.customer,
+        status: object.payment_status === 'paid' ? 'active' : 'incomplete',
+        created: object.created,
+      }, metadata);
+    }
+  } else if (event.type === 'customer.subscription.created' ||
+      event.type === 'customer.subscription.updated' ||
+      event.type === 'customer.subscription.deleted') {
+    if (object) upsertMhlProMember(mhlPro, object);
+  } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
+    const subscriptionId = stripeObjectId(object && object.subscription) ||
+      stripeObjectId(object && object.parent && object.parent.subscription_details &&
+        object.parent.subscription_details.subscription);
+    const member = mhlPro.members.find(item => item.subscriptionId === subscriptionId);
+    if (member) {
+      member.status = event.type === 'invoice.paid' ? 'active' : 'past_due';
+      member.updatedAt = new Date().toISOString();
+    }
+    if (event.type === 'invoice.paid') {
+      const subscriptionDetails = object && object.parent && object.parent.subscription_details;
+      const fallbackDetails = object && object.subscription_details;
+      const metadata = subscriptionDetails && subscriptionDetails.metadata ||
+        fallbackDetails && fallbackDetails.metadata || {};
+      const invoiceId = stripeObjectId(object && object.id);
+      const amount = Number(object && object.amount_paid);
+      const steamId = member && member.steamId ||
+        (/^\d{17}$/.test(String(metadata.mhl_pro_steam_id || ''))
+          ? String(metadata.mhl_pro_steam_id) : '');
+      const signupId = member && member.signupId || str(metadata.mhl_pro_signup_id, 40);
+      const displayName = cleanMhlProDisplayName(
+        member && member.displayName || metadata.mhl_pro_display_name);
+      if (invoiceId && subscriptionId && object && object.currency === 'eur' &&
+          Number.isSafeInteger(amount) && amount > 0 &&
+          amount <= MHL_PRO_CUSTOM_DONATION_MAX_AMOUNT &&
+          (steamId || signupId) && displayName &&
+          !mhlPro.subscriptionPayments.some(payment => payment.invoiceId === invoiceId)) {
+        mhlPro.subscriptionPayments.push({
+          invoiceId,
+          subscriptionId,
+          steamId,
+          signupId,
+          displayName,
+          amount,
+          currency: 'eur',
+          paidAt: stripeDate(object.status_transitions && object.status_transitions.paid_at) ||
+            stripeDate(object.created) || stripeDate(event.created) || new Date().toISOString(),
+        });
+        addMhlProDonationTotal(mhlPro, signupId, amount);
+      }
+    }
+  }
+  mhlPro.processedEventIds.push(str(event.id, 255));
+  mhlPro.processedEventIds = mhlPro.processedEventIds.slice(-5000);
+  data.mhlPro = mhlPro;
+  writeData(data);
 };
 const createSiteBackup = () => {
   const assets = [];
@@ -2923,6 +3293,37 @@ const server = http.createServer(async (req, res) => {
     if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
     if (p === '/api/stats-import' && req.method === 'POST')
       return handleStatsPush(req, res);
+    if (p === '/api/mhl-pro/stripe-webhook' && req.method === 'POST') {
+      if (!stripeClient || !STRIPE_WEBHOOK_SECRET)
+        return send(res, 503, { error: 'MHL Pro webhooks are not configured.' });
+      let rawBody;
+      try {
+        rawBody = await readRawLimited(req, 1_000_000);
+      } catch (error) {
+        if (error.statusCode === 413)
+          return send(res, 413, { error: 'Stripe webhook payload is too large.' });
+        console.error('[mhl-pro] Could not read Stripe webhook payload:', error.message);
+        return send(res, 400, { error: 'Stripe webhook payload could not be read.' });
+      }
+      let event;
+      try {
+        event = stripeClient.webhooks.constructEvent(
+          rawBody,
+          String(req.headers['stripe-signature'] || ''),
+          STRIPE_WEBHOOK_SECRET,
+        );
+      } catch (error) {
+        console.warn('[mhl-pro] Rejected Stripe webhook signature:', error.message);
+        return send(res, 400, { error: 'Stripe webhook signature is invalid.' });
+      }
+      try {
+        processMhlProStripeEvent(event);
+      } catch (error) {
+        console.error('[mhl-pro] Could not apply verified Stripe event:', error.message);
+        return send(res, 500, { error: 'Verified Stripe event could not be saved.' });
+      }
+      return send(res, 200, { received: true });
+    }
     if (p === '/auth/steam' && req.method === 'GET') {
       const origin = requestOrigin(req);
       if (!origin) return send(res, 503, 'Steam sign-in requires a valid HTTPS site origin.', 'text/plain; charset=utf-8');
@@ -2933,7 +3334,9 @@ const server = http.createServer(async (req, res) => {
       const state = crypto.randomBytes(24).toString('hex');
       const realm = origin + '/';
       const returnTo = `${origin}/auth/steam/callback?state=${state}`;
-      const returnPath = url.searchParams.get('return') === '/sign-up' ? '/sign-up' : '/player-login';
+      const requestedReturnPath = url.searchParams.get('return');
+      const returnPath = ['/sign-up', '/mhl-pro'].includes(requestedReturnPath)
+        ? requestedReturnPath : '/player-login';
       steamStates.set(state, { returnTo, realm, returnPath, expires: Date.now() + STEAM_STATE_MS });
       const login = new URL(STEAM_OPENID);
       login.searchParams.set('openid.ns', 'http://specs.openid.net/auth/2.0');
@@ -3161,6 +3564,174 @@ const server = http.createServer(async (req, res) => {
         profileLookupFailed: !!(player && player.lookupFailed),
       });
     }
+    if (p === '/api/mhl-pro' && req.method === 'GET') {
+      const data = readData();
+      const player = playerSession(req);
+      const signup = player && signupForPlayer(data, player);
+      const membership = player && data.mhlPro.members.find(item =>
+        item.steamId === player.steamId &&
+        ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(item.status));
+      return send(res, 200, {
+        paymentsReady: mhlProPaymentsReady(),
+        currency: 'eur',
+        donationAmounts: MHL_PRO_DONATION_AMOUNTS,
+        customDonationMinimum: MHL_PRO_CUSTOM_DONATION_MIN_AMOUNT,
+        customDonationMaximum: MHL_PRO_CUSTOM_DONATION_MAX_AMOUNT,
+        donationPerks: data.mhlPro.donationPerks,
+        tiers: Object.fromEntries(Object.entries(MHL_PRO_TIERS).map(([key, defaults]) => [
+          key,
+          {
+            name: data.mhlPro.tiers[key].name,
+            amount: defaults.amount,
+            perks: data.mhlPro.tiers[key].perks,
+          },
+        ])),
+        player: {
+          signedIn: !!player,
+          linkedSignup: !!signup,
+          displayName: signup ? signup.name : '',
+        },
+        membership: membership ? {
+          tierKey: membership.tierKey,
+          tierName: data.mhlPro.tiers[membership.tierKey].name,
+          status: membership.status,
+          cancelAtPeriodEnd: membership.cancelAtPeriodEnd,
+          canManage: !!membership.customerId && mhlProPaymentsReady(),
+        } : null,
+      });
+    }
+    if (p === '/api/mhl-pro/checkout' && req.method === 'POST') {
+      if (!mhlProPaymentsReady())
+        return send(res, 503, { error: 'MHL Pro payments are not connected yet.' });
+      const origin = requestOrigin(req);
+      if (!origin || req.headers.origin !== origin)
+        return send(res, 403, { error: 'Start checkout from the MHL Pro page.' });
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json'))
+        return send(res, 415, { error: 'Checkout details must use JSON.' });
+      if (!allowPublic('mhl-pro-checkout:' + clientIp(req), 8, 10 * 60 * 1000))
+        return send(res, 429, { error: 'Too many checkout attempts. Please try again later.' });
+      let payload;
+      try {
+        payload = JSON.parse(await readBody(req, 4096) || '{}');
+      } catch {
+        return send(res, 400, { error: 'Checkout details are invalid.' });
+      }
+      const data = readData();
+      const displayNameFromBody = cleanMhlProDisplayName(payload && payload.displayName);
+      const player = playerSession(req);
+      const signup = player && signupForPlayer(data, player);
+      const kind = payload && payload.kind;
+      let mode, amount, productName, tierKey = '', displayName = displayNameFromBody;
+      let steamId = '', signupId = '';
+      if (kind === 'donation') {
+        amount = Number(payload.amount);
+        const validFixedAmount = MHL_PRO_DONATION_AMOUNTS.includes(amount);
+        const validCustomAmount = payload.customAmount === true &&
+          isMhlProDonationAmount(amount) &&
+          amount >= MHL_PRO_CUSTOM_DONATION_MIN_AMOUNT;
+        if (!validFixedAmount && !validCustomAmount)
+          return send(res, 400, { error: 'Choose a listed amount or enter a custom amount of at least €1.00.' });
+        if (signup) {
+          displayName = cleanMhlProDisplayName(signup.name);
+          steamId = player.steamId;
+          signupId = signup.id;
+        }
+        if (!displayName)
+          return send(res, 400, { error: 'Enter the name to show in the Donators group.' });
+        mode = 'payment';
+        productName = `MHL donation €${(amount / 100).toFixed(2)}`;
+      } else if (kind === 'subscription') {
+        tierKey = str(payload.tierKey, 20);
+        if (!Object.prototype.hasOwnProperty.call(MHL_PRO_TIERS, tierKey))
+          return send(res, 400, { error: 'Choose a valid MHL Pro tier.' });
+        if (!player)
+          return send(res, 401, { error: 'Sign in with Steam before starting a monthly subscription.' });
+        if (!signup)
+          return send(res, 403, { error: 'A linked MHL signup is required for a monthly subscription.' });
+        if (data.mhlPro.members.some(member =>
+          member.steamId === player.steamId &&
+          ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(member.status)))
+          return send(res, 409, { error: 'You already have a monthly subscription. Use Manage subscription first.' });
+        amount = MHL_PRO_TIERS[tierKey].amount;
+        productName = data.mhlPro.tiers[tierKey].name;
+        displayName = cleanMhlProDisplayName(signup.name);
+        steamId = player.steamId;
+        signupId = signup.id;
+        mode = 'subscription';
+      } else {
+        return send(res, 400, { error: 'Choose a one-time donation or monthly subscription.' });
+      }
+      const metadata = {
+        mhl_pro_kind: kind,
+        mhl_pro_display_name: displayName,
+        mhl_pro_amount: String(amount),
+        mhl_pro_tier: tierKey,
+        mhl_pro_steam_id: steamId,
+        mhl_pro_signup_id: signupId,
+      };
+      const originUrl = mhlProPublicOrigin();
+      const sessionOptions = {
+        mode,
+        payment_method_types: ['card'],
+        line_items: [{
+          price_data: {
+            currency: 'eur',
+            product_data: { name: productName },
+            unit_amount: amount,
+            ...(mode === 'subscription' ? { recurring: { interval: 'month' } } : {}),
+          },
+          quantity: 1,
+        }],
+        success_url: `${originUrl}/mhl-pro?payment=success`,
+        cancel_url: `${originUrl}/mhl-pro?payment=cancelled`,
+        metadata,
+        ...(mode === 'payment'
+          ? { payment_intent_data: { metadata } }
+          : { client_reference_id: signupId, subscription_data: { metadata } }),
+      };
+      try {
+        const session = await stripeClient.checkout.sessions.create(sessionOptions, {
+          idempotencyKey: `mhlpro_${crypto.randomUUID()}`,
+        });
+        if (!session.url) {
+          console.error('[mhl-pro] Stripe checkout returned no hosted URL.');
+          return send(res, 502, { error: 'Stripe could not start checkout. Please try again later.' });
+        }
+        return send(res, 200, { url: session.url });
+      } catch (error) {
+        console.error('[mhl-pro] Stripe checkout creation failed:', error.type || error.name || 'Stripe API error');
+        return send(res, 502, { error: 'Stripe could not start checkout. Please try again later.' });
+      }
+    }
+    if (p === '/api/mhl-pro/portal' && req.method === 'POST') {
+      if (!mhlProPaymentsReady())
+        return send(res, 503, { error: 'MHL Pro payments are not connected yet.' });
+      const origin = requestOrigin(req);
+      if (!origin || req.headers.origin !== origin)
+        return send(res, 403, { error: 'Open subscription management from the MHL Pro page.' });
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to manage your subscription.' });
+      const data = readData();
+      const membership = data.mhlPro.members.find(item =>
+        item.steamId === player.steamId && item.customerId &&
+        ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(item.status));
+      if (!membership)
+        return send(res, 404, { error: 'No manageable MHL Pro subscription was found for this Steam account.' });
+      try {
+        const session = await stripeClient.billingPortal.sessions.create({
+          customer: membership.customerId,
+          return_url: `${mhlProPublicOrigin()}/mhl-pro`,
+        });
+        if (!session.url) {
+          console.error('[mhl-pro] Stripe customer portal returned no hosted URL.');
+          return send(res, 502, { error: 'Stripe could not open subscription management. Please try again later.' });
+        }
+        return send(res, 200, { url: session.url });
+      } catch (error) {
+        console.error('[mhl-pro] Stripe customer portal creation failed:', error.type || error.name || 'Stripe API error');
+        return send(res, 502, { error: 'Stripe could not open subscription management. Please try again later.' });
+      }
+    }
     if (p === '/api/captain/schedule' && req.method === 'GET') {
       const player = playerSession(req);
       if (!player) return send(res, 401, { error: 'Sign in with Steam to manage your team schedule.' });
@@ -3288,11 +3859,19 @@ const server = http.createServer(async (req, res) => {
         return send(res, 409, { error: 'That player already has an active sell request.' });
       const now = new Date().toISOString();
       const captainSignup = signupForPlayer(data, player);
-      data.leagueTransferRequests.push({
+      const request = {
         id: crypto.randomUUID(), type: 'sell', fromTeamId: team.id, toTeamId: '', requestedBy: captainSignup ? captainSignup.id : '',
         targetPlayerIds: [], offeredPlayerIds: [], playerId: signup.id, message: '', status: 'pending_admin',
         createdAt: now, updatedAt: now,
-      });
+      };
+      data.leagueTransferRequests.push(request);
+      appendTransferNotification(
+        data,
+        team.captainSignupId,
+        request.id,
+        'Sell request submitted',
+        `Your request to sell ${signup.name} was sent to league admins.`,
+      );
       writeData(data);
       return send(res, 200, { ok: true });
     }
@@ -3310,8 +3889,19 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'That transfer request could not be cancelled.' });
       if (request.status === 'pending_admin' && request.type === 'trade')
         return send(res, 409, { error: 'This trade has already moved to league review.' });
+      const previousStatus = request.status;
       request.status = 'cancelled';
       request.updatedAt = new Date().toISOString();
+      if (request.type === 'trade' && previousStatus === 'pending_recipient') {
+        const fromTeam = data.season2Teams.find(item => item.id === request.fromTeamId);
+        appendTransferNotificationToCaptain(
+          data,
+          request.toTeamId,
+          request.id,
+          'Trade request cancelled',
+          `${fromTeam ? fromTeam.name : 'The other team'} cancelled its trade proposal.`,
+        );
+      }
       writeData(data);
       return send(res, 200, { ok: true });
     }
@@ -3352,13 +3942,31 @@ const server = http.createServer(async (req, res) => {
       normalizeTransferRequests(data);
       const now = new Date().toISOString();
       const captainSignup = signupForPlayer(data, player);
-      data.leagueTransferRequests.push({
+      const request = {
         id: crypto.randomUUID(), type: 'trade', fromTeamId: fromTeam.id, toTeamId,
         requestedBy: captainSignup ? captainSignup.id : '',
         targetPlayerIds: targetIds, offeredPlayerIds: offeredIds,
         playerId: '', message: str(body.message, 500), status: 'pending_recipient',
         createdAt: now, updatedAt: now,
-      });
+      };
+      data.leagueTransferRequests.push(request);
+      const toTeam = data.season2Teams.find(item => item.id === toTeamId);
+      const offeredNames = offered.map(signup => signup.name).join(', ');
+      const targetNames = targets.map(signup => signup.name).join(', ');
+      appendTransferNotification(
+        data,
+        fromTeam.captainSignupId,
+        request.id,
+        'Trade request sent',
+        `Your offer of ${offeredNames} for ${targetNames} is awaiting ${toTeam ? toTeam.name : 'the other team'}'s captain.`,
+      );
+      appendTransferNotificationToCaptain(
+        data,
+        toTeamId,
+        request.id,
+        'New trade request',
+        `${fromTeam.name} offered ${offeredNames} for ${targetNames}.${request.message ? ` Message: ${request.message}` : ''}`,
+      );
       writeData(data);
       return send(res, 200, { ok: true });
     }
@@ -3377,6 +3985,15 @@ const server = http.createServer(async (req, res) => {
       else if (body.action === 'decline') request.status = 'declined';
       else return send(res, 400, { error: 'Choose accept or decline.' });
       request.updatedAt = new Date().toISOString();
+      appendTransferNotification(
+        data,
+        data.season2Teams.find(item => item.id === request.fromTeamId)?.captainSignupId,
+        request.id,
+        body.action === 'accept' ? 'Trade accepted by captain' : 'Trade declined',
+        body.action === 'accept'
+          ? `${team.name} accepted your trade proposal. It is now awaiting league review.`
+          : `${team.name} declined your trade proposal.`,
+      );
       writeData(data);
       return send(res, 200, { ok: true });
     }
@@ -3833,6 +4450,10 @@ const server = http.createServer(async (req, res) => {
       });
       if (!isAdmin(req)) {
         const hiddenSignupIds = new Set(data.playerListExclusions || []);
+        data.mhlPro = {
+          donationPerks: data.mhlPro.donationPerks,
+          tiers: data.mhlPro.tiers,
+        };
         delete data.leagueTransferRequests;
         data.players = data.players.filter(player => !hiddenSignupIds.has(player.signupId));
         data.signups = data.signups.map(({ steam, steamId, bannerNotificationState, ...signup }) => signup);
@@ -3933,6 +4554,30 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: 'Choose accept or reject.' });
       }
       request.updatedAt = new Date().toISOString();
+      const approved = request.status === 'accepted';
+      const resultLabel = approved ? 'approved' : 'rejected';
+      const fromTeam = data.season2Teams.find(item => item.id === request.fromTeamId);
+      const toTeam = data.season2Teams.find(item => item.id === request.toTeamId);
+      const requestKind = request.type === 'sell' ? 'Sale' : 'Trade';
+      const description = request.type === 'sell'
+        ? `Your request to sell ${data.signups.find(item => item.id === request.playerId)?.name || 'a player'} was ${resultLabel} by league admins.`
+        : `Your trade proposal with ${toTeam ? toTeam.name : 'the other team'} was ${resultLabel} by league admins.`;
+      appendTransferNotification(
+        data,
+        fromTeam ? fromTeam.captainSignupId : request.requestedBy,
+        request.id,
+        `${requestKind} ${resultLabel} by league`,
+        description,
+      );
+      if (request.type === 'trade') {
+        appendTransferNotificationToCaptain(
+          data,
+          request.toTeamId,
+          request.id,
+          `${requestKind} ${resultLabel} by league`,
+          `The trade proposal from ${fromTeam ? fromTeam.name : 'the other team'} was ${resultLabel} by league admins.`,
+        );
+      }
       writeData(data);
       return send(res, 200, { ok: true });
     }
@@ -4001,6 +4646,13 @@ const server = http.createServer(async (req, res) => {
         players: incomingPlayers.filter(player =>
           !(player && removedExcludedSignupIds.has(player.signupId))),
       });
+      if (!incoming.mhlPro || typeof incoming.mhlPro !== 'object' || Array.isArray(incoming.mhlPro))
+        clean.mhlPro = normalizeMhlPro(current.mhlPro);
+      clean.mhlPro.members = current.mhlPro.members;
+      clean.mhlPro.donations = current.mhlPro.donations;
+      clean.mhlPro.subscriptionPayments = current.mhlPro.subscriptionPayments;
+      clean.mhlPro.donationTotals = current.mhlPro.donationTotals;
+      clean.mhlPro.processedEventIds = current.mhlPro.processedEventIds;
       for (const collection of Object.values(BANNER_NOTIFICATION_COLLECTIONS)) {
         const existingById = new Map((current[collection] || []).map(item => [item.id, item]));
         (clean[collection] || []).forEach(item => {
@@ -4076,6 +4728,7 @@ const server = http.createServer(async (req, res) => {
               const bucket = seasonTwo ? clean.season2PlayerStats : clean.playerStats;
               const currentStats = trackedStatsFor(current, signupId, seasonTwo);
               delete currentStats.goalPercentage;
+              delete currentStats.donations;
               for (const [key, value] of Object.entries(stats)) {
                 const previousValue = num(previousGameStats[key], Number.MAX_SAFE_INTEGER);
                 const currentValue = num(currentStats[key], Number.MAX_SAFE_INTEGER);
@@ -4096,6 +4749,7 @@ const server = http.createServer(async (req, res) => {
         for (const [signupId, stats] of Object.entries(edits || {})) {
           const trackedStats = trackedStatsFor(current, signupId, seasonTwo);
           delete trackedStats.goalPercentage;
+          delete trackedStats.donations;
           bucket[signupId] = { ...trackedStats, ...stats };
         }
       };
