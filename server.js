@@ -423,7 +423,7 @@ const readBody = async (req, max = 1_000_000) => (await readRaw(req, max)).toStr
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, max = 9999) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, max) : 0; };
 const MHL_PRO_TIERS = Object.freeze({
-  pro: { name: 'MHL Pro', amount: 150 },
+  pro: { name: 'MHL Pro', amount: 250 },
   deluxe: { name: 'MHL Pro Deluxe', amount: 500 },
   elite: { name: 'MHL Pro Elite', amount: 1000 },
 });

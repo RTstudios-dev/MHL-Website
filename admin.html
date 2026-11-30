@@ -54,6 +54,14 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .mhl-pro-tier-editor{display:grid;gap:12px;padding:14px;border:1px solid var(--line);background:var(--ice)}
 .mhl-pro-perk-list{display:grid;gap:8px}
 .mhl-pro-perk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.mhl-pro-perk-row.reorderable{grid-template-columns:auto minmax(0,1fr) auto}
+.mhl-pro-perk-reorder-controls{display:flex;gap:4px}
+.mhl-pro-perk-reorder-controls .btn{min-width:38px;padding:0 8px}
+.mhl-pro-perk-drag-handle{cursor:grab;user-select:none}
+.mhl-pro-perk-drag-handle:active{cursor:grabbing}
+.mhl-pro-perk-row.dragging{opacity:.5}
+.mhl-pro-perk-row.drop-before{border-top:2px solid var(--gold)}
+.mhl-pro-perk-row.drop-after{border-bottom:2px solid var(--gold)}
 .mhl-pro-admin-lists{display:grid;gap:18px}
 .mhl-pro-admin-list{min-width:0}
 .mhl-pro-admin-list .pwrap{overflow-x:auto}
@@ -3852,26 +3860,94 @@ const MHLA = (() => {
   function mhlPro() {
     D.mhlPro = D.mhlPro && typeof D.mhlPro === 'object' ? D.mhlPro : {};
     const tierDefs = [
-      ['pro', 'MHL Pro', 150],
+      ['pro', 'MHL Pro', 250],
       ['deluxe', 'MHL Pro Deluxe', 500],
       ['elite', 'MHL Pro Elite', 1000],
     ];
-    const perkEditor = (items, label) => h('div', { class: 'mhl-pro-perk-list' },
-      items.length ? items.map((perk, index) => h('div', { class: 'mhl-pro-perk-row' },
-        h('input', {
-          type: 'text',
-          maxlength: 240,
-          value: perk,
-          'aria-label': `${label} bullet point ${index + 1}`,
-          placeholder: 'Enter a perk',
-          oninput: event => { items[index] = event.target.value; touch(); },
-        }),
-        h('button', {
-          class: 'btn sm del',
-          type: 'button',
-          'aria-label': `Remove ${label} bullet point ${index + 1}`,
-          onclick: () => { items.splice(index, 1); touch(); draw(); },
-        }, 'Remove'))) : h('p', { class: 'help', style: 'margin:0' }, 'No bullet points yet.'),
+    const movePerk = (items, fromIndex, toIndex) => {
+      if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) ||
+          fromIndex < 0 || fromIndex >= items.length || toIndex < 0 || toIndex >= items.length ||
+          fromIndex === toIndex) return;
+      const [perk] = items.splice(fromIndex, 1);
+      items.splice(toIndex, 0, perk);
+      touch();
+      draw();
+    };
+    const perkEditor = (items, label, reorderable = false) => h('div', { class: 'mhl-pro-perk-list' },
+      items.length ? items.map((perk, index) => {
+        const row = h('div', { class: `mhl-pro-perk-row${reorderable ? ' reorderable' : ''}` },
+          reorderable ? h('div', { class: 'mhl-pro-perk-reorder-controls' },
+            h('button', {
+              class: 'btn sm mhl-pro-perk-drag-handle',
+              type: 'button',
+              draggable: 'true',
+              title: 'Drag to reorder',
+              'aria-label': `Drag to reorder ${label} bullet point ${index + 1}`,
+              ondragstart: event => {
+                if (!event.dataTransfer) return;
+                event.dataTransfer.setData('text/plain', String(index));
+                event.dataTransfer.effectAllowed = 'move';
+                row.classList.add('dragging');
+              },
+              ondragend: () => {
+                document.querySelectorAll('.mhl-pro-perk-row').forEach(item =>
+                  item.classList.remove('dragging', 'drop-before', 'drop-after'));
+              },
+            }, '↕'),
+            h('button', {
+              class: 'btn sm',
+              type: 'button',
+              disabled: index === 0,
+              'aria-label': `Move ${label} bullet point ${index + 1} up`,
+              onclick: () => movePerk(items, index, index - 1),
+            }, '↑'),
+            h('button', {
+              class: 'btn sm',
+              type: 'button',
+              disabled: index === items.length - 1,
+              'aria-label': `Move ${label} bullet point ${index + 1} down`,
+              onclick: () => movePerk(items, index, index + 1),
+            }, '↓')) : null,
+          h('input', {
+            type: 'text',
+            maxlength: 240,
+            value: perk,
+            'aria-label': `${label} bullet point ${index + 1}`,
+            placeholder: 'Enter a perk',
+            oninput: event => { items[index] = event.target.value; touch(); },
+          }),
+          h('button', {
+            class: 'btn sm del',
+            type: 'button',
+            'aria-label': `Remove ${label} bullet point ${index + 1}`,
+            onclick: () => { items.splice(index, 1); touch(); draw(); },
+          }, 'Remove'));
+        if (reorderable) {
+          row.addEventListener('dragover', event => {
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            const after = event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+            row.classList.toggle('drop-after', after);
+            row.classList.toggle('drop-before', !after);
+          });
+          row.addEventListener('dragleave', event => {
+            if (!row.contains(event.relatedTarget))
+              row.classList.remove('drop-before', 'drop-after');
+          });
+          row.addEventListener('drop', event => {
+            event.preventDefault();
+            const rawDraggedIndex = event.dataTransfer && event.dataTransfer.getData('text/plain');
+            if (!/^\d+$/.test(rawDraggedIndex || '')) return;
+            const draggedIndex = Number(rawDraggedIndex);
+            if (Number.isInteger(draggedIndex)) {
+              const after = event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+              const insertionIndex = index + (after ? 1 : 0);
+              movePerk(items, draggedIndex, insertionIndex > draggedIndex ? insertionIndex - 1 : insertionIndex);
+            }
+          });
+        }
+        return row;
+      }) : h('p', { class: 'help', style: 'margin:0' }, 'No bullet points yet.'),
       h('button', {
         class: 'btn sm',
         type: 'button',
@@ -3902,7 +3978,7 @@ const MHLA = (() => {
           required: true,
           placeholder: defaultName,
         }), 'This name appears on the public page and in the Stripe checkout.'),
-        h('div', {}, h('b', {}, 'Perks'), perkEditor(tier.perks, defaultName)));
+        h('div', {}, h('b', {}, 'Perks'), perkEditor(tier.perks, defaultName, true)));
     });
     const memberGroups = tierDefs.map(([key, defaultName]) => {
       const tier = D.mhlPro.tiers[key];
