@@ -45,12 +45,20 @@ const MAX_TRACKED_STAT_GAMES = 20;
 const MAX_BANNER_NOTIFICATIONS = 100;
 const MAX_OBSERVED_BANNER_UNLOCKS = 5000;
 const DEFAULT_STATS_POINT_REQUIREMENTS = { goals: 1, assists: 1, saves: 2 };
-const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
+const MHL_PRO_ADMIN_STEAM_ID = '76561198980566127';
+const MHL_PRO_ADMIN_SESSION_MS = 15 * 60 * 1000;
+const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], trackedGameReports: [], trackedGameSequence: 0, unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
 
-const trimTrackedStatGames = games => {
+const pendingTrackedGameIds = data => new Set(
+  (Array.isArray(data.trackedGameReports) ? data.trackedGameReports : [])
+    .filter(report => report && report.status !== 'resolved')
+    .map(report => report.gameId),
+);
+const trimTrackedStatGames = (games, pendingGameIds = new Set()) => {
   let pugGames = 0;
   return (Array.isArray(games) ? games : []).filter(game => {
     if (game && (game.target === 'season2' || game.target === 'both')) return true;
+    if (game && pendingGameIds.has(game.id)) return true;
     if (pugGames >= MAX_TRACKED_STAT_GAMES) return false;
     pugGames++;
     return true;
@@ -224,6 +232,8 @@ const STATIC = {
 
 const sessions = new Map(); // token -> expiry
 const SESSION_MS = 12 * 3600 * 1000;
+const mhlProAdminSessions = new Map(); // token -> { adminToken, expires }
+const mhlProAdminPasswordProofs = new Map(); // adminToken -> expiry
 const steamStates = new Map(); // state -> { returnTo, realm, expires }
 const steamNonces = new Map(); // nonce -> expiry
 const steamGameLoginCodes = new Map(); // code -> { steamId, returnPath, expires }
@@ -235,6 +245,9 @@ const publicLimits = new Map(); // key -> {n, until}
 setInterval(() => {
   const now = Date.now();
   for (const [t, exp] of sessions) if (exp < now) sessions.delete(t);
+  for (const [t, entry] of mhlProAdminSessions) if (entry.expires < now) mhlProAdminSessions.delete(t);
+  for (const [t, proof] of mhlProAdminPasswordProofs)
+    if (proof.expires < now) mhlProAdminPasswordProofs.delete(t);
   prunePlayerSessions(now);
   for (const [state, entry] of steamStates) if (entry.expires < now) steamStates.delete(state);
   for (const [nonce, exp] of steamNonces) if (exp < now) steamNonces.delete(nonce);
@@ -322,6 +335,18 @@ const isAdmin = req => {
   if (exp < Date.now()) { sessions.delete(t); return false; }
   return true;
 };
+const mhlProAdminSession = req => {
+  const token = getCookie(req, 'mhl_pro_admin');
+  const session = token && mhlProAdminSessions.get(token);
+  const adminToken = getCookie(req, 'mhl_session');
+  const adminExpires = adminToken && sessions.get(adminToken);
+  if (!session || session.expires <= Date.now() ||
+      session.adminToken !== adminToken || !adminExpires || adminExpires <= Date.now()) {
+    if (token) mhlProAdminSessions.delete(token);
+    return null;
+  }
+  return session;
+};
 const playerSession = req => {
   const token = getCookie(req, 'mhl_player');
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
@@ -359,8 +384,8 @@ const requestOrigin = req => {
   if (PROD && !secure) return '';
   return `${secure ? 'https' : 'http'}://${host.toLowerCase()}`;
 };
-const steamFailure = res => send(res, 303, 'Returning to player login', 'text/plain; charset=utf-8', {
-  Location: '/player-login?steam=failed',
+const steamFailure = (res, mhlProAdmin = false) => send(res, 303, 'Returning to sign-in', 'text/plain; charset=utf-8', {
+  Location: mhlProAdmin ? '/admin?mhlpro=failed' : '/player-login?steam=failed',
   'Set-Cookie': 'mhl_steam_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
 });
 
@@ -1053,6 +1078,115 @@ const emptyTrackedStats = () => ({
   donations: 0,
 });
 const TRACKED_STAT_KEYS = new Set(Object.keys(emptyTrackedStats()).filter(key => key !== 'donations'));
+const ensureTrackedGameNumbers = data => {
+  const collections = [
+    data.trackedStatGames,
+    data.season2TrackedMatches,
+    data.unclassifiedTrackedGames,
+    data.trackedGameReports,
+  ];
+  const gamesById = new Map();
+  for (const collection of collections) {
+    for (const entry of Array.isArray(collection) ? collection : []) {
+      if (!entry || typeof entry !== 'object') continue;
+      const id = entry.gameId || entry.id;
+      if (typeof id !== 'string' || !id) continue;
+      const game = gamesById.get(id) || { id, entries: [], timestamp: 0 };
+      game.entries.push(entry);
+      const timestamp = Date.parse(entry.playedAt || entry.recordedAt || '');
+      if (Number.isFinite(timestamp) && (!game.timestamp || timestamp < game.timestamp))
+        game.timestamp = timestamp;
+      gamesById.set(id, game);
+    }
+  }
+  const games = [...gamesById.values()];
+  const needsMigration = games.some(game =>
+    game.entries.some(entry => !Number.isSafeInteger(entry.matchNumber) || entry.matchNumber < 1));
+  if (!needsMigration && Number.isSafeInteger(data.trackedGameSequence)) return false;
+
+  games.sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+  games.forEach((game, index) => game.entries.forEach(entry => {
+    entry.matchNumber = index + 1;
+  }));
+  data.trackedGameSequence = Math.max(
+    Number.isSafeInteger(data.trackedGameSequence) ? data.trackedGameSequence : 0,
+    games.length,
+  );
+  return true;
+};
+const nextTrackedGameNumber = data => {
+  let highest = Number.isSafeInteger(data.trackedGameSequence) && data.trackedGameSequence >= 0
+    ? data.trackedGameSequence
+    : 0;
+  for (const game of [
+    ...(Array.isArray(data.trackedStatGames) ? data.trackedStatGames : []),
+    ...(Array.isArray(data.season2TrackedMatches) ? data.season2TrackedMatches : []),
+  ]) {
+    if (Number.isSafeInteger(game && game.matchNumber) && game.matchNumber > highest)
+      highest = game.matchNumber;
+  }
+  data.trackedGameSequence = highest + 1;
+  return data.trackedGameSequence;
+};
+const trackedGameNumberFor = (data, gameId, preferredNumber) => {
+  const collections = [
+    data.trackedStatGames,
+    data.season2TrackedMatches,
+    data.unclassifiedTrackedGames,
+    data.trackedGameReports,
+  ];
+  for (const collection of collections) {
+    const existing = (Array.isArray(collection) ? collection : [])
+      .find(entry => entry && (entry.gameId === gameId || entry.id === gameId));
+    if (Number.isSafeInteger(existing && existing.matchNumber) && existing.matchNumber > 0) {
+      data.trackedGameSequence = Math.max(data.trackedGameSequence || 0, existing.matchNumber);
+      return existing.matchNumber;
+    }
+  }
+  if (Number.isSafeInteger(preferredNumber) && preferredNumber > 0) {
+    data.trackedGameSequence = Math.max(data.trackedGameSequence || 0, preferredNumber);
+    return preferredNumber;
+  }
+  return nextTrackedGameNumber(data);
+};
+const recordTrackedGameReports = (data, report) => {
+  const events = Array.isArray(report.events) ? report.events : [];
+  const highStats = events.filter(event => event && event.type === 'game' &&
+    (event.goalsScored > 7 || event.savesInGame > 17));
+  if (!highStats.length) return;
+
+  report.matchNumber = trackedGameNumberFor(data, report.gameId, report.matchNumber);
+  const signupBySteamId = new Map((data.signups || []).map(signup =>
+    [signupSteamId(signup), signup]).filter(([steamId]) => steamId));
+  data.trackedGameReports = Array.isArray(data.trackedGameReports)
+    ? data.trackedGameReports
+    : [];
+  for (const event of highStats) {
+    const signup = signupBySteamId.get(event.steamId);
+    if (!signup) continue;
+    const existing = data.trackedGameReports.find(item =>
+      item.gameId === report.gameId && item.signupId === signup.id);
+    if (existing) {
+      existing.goals = Math.max(num(existing.goals, 1000), event.goalsScored);
+      existing.saves = Math.max(num(existing.saves, 1000), event.savesInGame);
+      if (existing.target !== report.target) existing.target = 'both';
+      continue;
+    }
+    data.trackedGameReports.unshift({
+      id: crypto.randomUUID(),
+      gameId: report.gameId,
+      matchNumber: report.matchNumber,
+      signupId: signup.id,
+      playerName: str(signup.name, 80),
+      goals: event.goalsScored,
+      saves: event.savesInGame,
+      target: report.target,
+      playedAt: report.playedAt || '',
+      recordedAt: new Date().toISOString(),
+      status: 'open',
+    });
+  }
+};
 const ensureTrackedStatsGame = (data, report) => {
   data.trackedStatGames = Array.isArray(data.trackedStatGames)
     ? data.trackedStatGames
@@ -1063,6 +1197,7 @@ const ensureTrackedStatsGame = (data, report) => {
       id: report.gameId,
       target: report.target,
       playedAt: report.playedAt || '',
+      matchNumber: trackedGameNumberFor(data, report.gameId, report.matchNumber),
       recordedAt: new Date().toISOString(),
       playerStats: {},
       playerNames: {},
@@ -1071,12 +1206,17 @@ const ensureTrackedStatsGame = (data, report) => {
   } else if (game.target !== report.target) {
     game.target = 'both';
   }
+  if (!Number.isSafeInteger(game.matchNumber) || game.matchNumber < 1)
+    game.matchNumber = trackedGameNumberFor(data, report.gameId, report.matchNumber);
   if (!game.playedAt && report.playedAt) game.playedAt = report.playedAt;
   game.playerStats = game.playerStats && typeof game.playerStats === 'object'
     && !Array.isArray(game.playerStats) ? game.playerStats : {};
   game.playerNames = game.playerNames && typeof game.playerNames === 'object'
     && !Array.isArray(game.playerNames) ? game.playerNames : {};
-  data.trackedStatGames = trimTrackedStatGames(data.trackedStatGames);
+  data.trackedStatGames = trimTrackedStatGames(
+    data.trackedStatGames,
+    pendingTrackedGameIds(data),
+  );
   return game;
 };
 const increaseTrackedStat = (value, amount = 1) =>
@@ -2221,6 +2361,7 @@ const readData = () => {
   normalizeTeamSlugs(data.teams);
   normalizeTeamSlugs(data.season2Teams);
   if (migrateTrackedStats(data)) changed = true;
+  if (ensureTrackedGameNumbers(data)) changed = true;
   if (!Array.isArray(data.leagueTransferRequests)) {
     data.leagueTransferRequests = [];
     changed = true;
@@ -2603,6 +2744,7 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
 
   for (const report of reports) {
     const trackGameStats = !seasonTwo || report.target === 'season2';
+    recordTrackedGameReports(data, report);
     let game = null;
     const gameStatsFor = signupId => {
       if (!trackGameStats) return null;
@@ -2734,7 +2876,7 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
     data[statsKey] = playerStats;
     data[eventIdsKey] = [...seen];
     data.trackedStatGames = Array.isArray(data.trackedStatGames)
-      ? trimTrackedStatGames(data.trackedStatGames)
+      ? trimTrackedStatGames(data.trackedStatGames, pendingTrackedGameIds(data))
       : [];
   }
   return { accepted, ignored, credited, unmatched };
@@ -2794,6 +2936,7 @@ const processLiveTrackedReport = (data, report) => {
   if (!game) {
     game = {
       id: report.gameId,
+      matchNumber: nextTrackedGameNumber(data),
       playedAt: report.playedAt,
       events: [],
       eventIds: [],
@@ -2801,6 +2944,8 @@ const processLiveTrackedReport = (data, report) => {
     };
     data.unclassifiedTrackedGames.push(game);
   }
+  if (!Number.isSafeInteger(game.matchNumber) || game.matchNumber < 1)
+    game.matchNumber = nextTrackedGameNumber(data);
   if (!Array.isArray(game.events)) game.events = [];
   const eventIds = new Set(Array.isArray(game.eventIds) ? game.eventIds : []);
   let addedEvents = 0;
@@ -2818,12 +2963,21 @@ const processLiveTrackedReport = (data, report) => {
   if (!report.completed) return { accepted: addedEvents, ignored: 0, changed: true };
 
   const teams = season2TeamsForPlayers(data, game.players);
+  const trackedTarget = teams ? 'season2' : 'pug';
+  recordTrackedGameReports(data, {
+    gameId: game.id,
+    matchNumber: game.matchNumber,
+    playedAt: game.playedAt || '',
+    target: trackedTarget,
+    events: game.events,
+  });
   let result;
   if (teams) {
     const reports = [];
     for (let offset = 0; offset < game.events.length; offset += 2000) {
       reports.push({
         gameId: game.id,
+        matchNumber: game.matchNumber,
         playedAt: game.playedAt || '',
         target: 'season2',
         events: game.events.slice(offset, offset + 2000),
@@ -2831,6 +2985,7 @@ const processLiveTrackedReport = (data, report) => {
     }
     data.season2TrackedMatches.unshift({
       id: game.id,
+      matchNumber: game.matchNumber,
       status: 'pending',
       playedAt: game.playedAt || '',
       recordedAt: new Date().toISOString(),
@@ -2846,6 +3001,7 @@ const processLiveTrackedReport = (data, report) => {
   } else {
     result = applyStatsReports(data, [{
       gameId: game.id,
+      matchNumber: game.matchNumber,
       playedAt: game.playedAt || '',
       target: 'pug',
       events: game.events,
@@ -3335,7 +3491,14 @@ const server = http.createServer(async (req, res) => {
       const realm = origin + '/';
       const returnTo = `${origin}/auth/steam/callback?state=${state}`;
       const requestedReturnPath = url.searchParams.get('return');
-      const returnPath = ['/sign-up', '/mhl-pro'].includes(requestedReturnPath)
+      if (requestedReturnPath === '/mhl-pro-admin') {
+        const adminToken = getCookie(req, 'mhl_session');
+        const proofToken = getCookie(req, 'mhl_proof');
+        const proof = proofToken && mhlProAdminPasswordProofs.get(proofToken);
+        if (!isAdmin(req) || !proof || proof.adminToken !== adminToken || proof.expires <= Date.now())
+          return send(res, 401, 'Re-enter the admin password before Steam sign-in.', 'text/plain; charset=utf-8');
+      }
+      const returnPath = ['/sign-up', '/mhl-pro', '/mhl-pro-admin'].includes(requestedReturnPath)
         ? requestedReturnPath : '/player-login';
       steamStates.set(state, { returnTo, realm, returnPath, expires: Date.now() + STEAM_STATE_MS });
       const login = new URL(STEAM_OPENID);
@@ -3376,7 +3539,7 @@ const server = http.createServer(async (req, res) => {
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(nonceDate) ||
           !Number.isFinite(nonceTime) || Math.abs(Date.now() - nonceTime) > 10 * 60 * 1000 ||
           nonce.length > 256 || requiredSigned.some(field => !signed.has(field)) ||
-          steamNonces.has(nonce)) return steamFailure(res);
+          steamNonces.has(nonce)) return steamFailure(res, pending.returnPath === '/mhl-pro-admin');
 
       if (steamNonces.size >= 10000) steamNonces.delete(steamNonces.keys().next().value);
       steamNonces.set(nonce, Date.now() + 10 * 60 * 1000);
@@ -3400,9 +3563,47 @@ const server = http.createServer(async (req, res) => {
       } finally {
         clearTimeout(timeout);
       }
-      if (!verified) return steamFailure(res);
+      if (!verified) return steamFailure(res, pending.returnPath === '/mhl-pro-admin');
 
-      const steamId = idMatch[1], token = crypto.randomBytes(32).toString('hex');
+      const steamId = idMatch[1];
+      if (pending.returnPath === '/mhl-pro-admin') {
+        const proofToken = getCookie(req, 'mhl_proof');
+        const proof = proofToken && mhlProAdminPasswordProofs.get(proofToken);
+        const adminToken = proof && proof.adminToken;
+        const adminExpires = adminToken && sessions.get(adminToken);
+        const secure = origin.startsWith('https://') ? '; Secure' : '';
+        const clearState = `mhl_steam_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`;
+        const clearProof = `mhl_proof=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`;
+        if (!adminToken || !proof || proof.expires <= Date.now() ||
+            !adminExpires || adminExpires <= Date.now()) {
+          return send(res, 303, 'Returning to admin sign-in', 'text/plain; charset=utf-8', {
+            Location: '/admin?mhlpro=reauth',
+            'Set-Cookie': [clearState, clearProof],
+          });
+        }
+        mhlProAdminPasswordProofs.delete(proofToken);
+        if (steamId !== MHL_PRO_ADMIN_STEAM_ID) {
+          return send(res, 303, 'This Steam account is not authorized for MHL Pro administration.', 'text/plain; charset=utf-8', {
+            Location: '/admin?mhlpro=denied',
+            'Set-Cookie': [clearState, clearProof],
+          });
+        }
+        const elevatedToken = crypto.randomBytes(32).toString('hex');
+        mhlProAdminSessions.set(elevatedToken, {
+          adminToken,
+          expires: Date.now() + MHL_PRO_ADMIN_SESSION_MS,
+        });
+        return send(res, 303, 'MHL Pro admin sign-in complete', 'text/plain; charset=utf-8', {
+          Location: '/admin?mhlpro=success',
+          'Set-Cookie': [
+            `mhl_pro_admin=${elevatedToken}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MHL_PRO_ADMIN_SESSION_MS / 1000}${secure}`,
+            clearState,
+            clearProof,
+          ],
+        });
+      }
+
+      const token = crypto.randomBytes(32).toString('hex');
       const { profileUrl, lookupFailed } = await steamProfileUrl(steamId);
       try {
         savePlayerSession(token, { steamId, profileUrl, lookupFailed, expires: Date.now() + PLAYER_SESSION_MS });
@@ -3672,7 +3873,10 @@ const server = http.createServer(async (req, res) => {
       const originUrl = mhlProPublicOrigin();
       const sessionOptions = {
         mode,
-        payment_method_types: ['card'],
+        integration_identifier: `mhl-pro-${Array.from(
+          crypto.randomBytes(8),
+          byte => String.fromCharCode(97 + (byte % 26)),
+        ).join('')}`,
         line_items: [{
           price_data: {
             currency: 'eur',
@@ -3699,7 +3903,13 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 200, { url: session.url });
       } catch (error) {
-        console.error('[mhl-pro] Stripe checkout creation failed:', error.type || error.name || 'Stripe API error');
+        console.error(
+          '[mhl-pro] Stripe checkout creation failed:',
+          error.type || error.name || 'Stripe API error',
+          error.code || '',
+          error.message || 'No error message',
+          error.requestId || '',
+        );
         return send(res, 502, { error: 'Stripe could not start checkout. Please try again later.' });
       }
     }
@@ -4398,9 +4608,39 @@ const server = http.createServer(async (req, res) => {
       if (result.accepted > 0) writeData(data);
       return send(res, 200, result);
     }
+    if (p === '/api/admin/reports/resolve' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });
+      const payload = JSON.parse(await readBody(req, 2_000) || '{}');
+      const reportId = str(payload && payload.reportId, 40);
+      const data = readData();
+      const report = (Array.isArray(data.trackedGameReports) ? data.trackedGameReports : [])
+        .find(item => item && item.id === reportId);
+      if (!report) return send(res, 404, { error: 'That report could not be found.' });
+      if (report.status !== 'resolved') {
+        report.status = 'resolved';
+        report.resolvedAt = new Date().toISOString();
+        const reports = data.trackedGameReports;
+        const unresolved = reports.filter(item => item.status !== 'resolved');
+        const resolved = reports.filter(item => item.status === 'resolved').slice(0, 500);
+        data.trackedGameReports = [...unresolved, ...resolved];
+        data.trackedStatGames = trimTrackedStatGames(
+          data.trackedStatGames,
+          pendingTrackedGameIds(data),
+        );
+        writeData(data);
+      }
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/admin/backup' && req.method === 'GET') {
       if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });
-      return send(res, 200, createSiteBackup(), 'application/json; charset=utf-8', {
+      const backup = createSiteBackup();
+      if (!mhlProAdminSession(req)) {
+        backup.data.mhlPro = {
+          donationPerks: backup.data.mhlPro.donationPerks,
+          tiers: backup.data.mhlPro.tiers,
+        };
+      }
+      return send(res, 200, backup, 'application/json; charset=utf-8', {
         'Content-Disposition': 'attachment; filename="mhl-site-backup.json"',
       });
     }
@@ -4415,6 +4655,7 @@ const server = http.createServer(async (req, res) => {
       // logoUrl: pages swap the wordmark for the logo when there is one
       const logo = findLogo();
       const data = readData();
+      const hasMhlProAdminAccess = isAdmin(req) && !!mhlProAdminSession(req);
       data.site = data.site && typeof data.site === 'object' ? { ...data.site } : { ...EMPTY.site };
       data.site.statsPointRequirements = normalizeStatsPointRequirements(data.site.statsPointRequirements);
       data.rounds = Array.isArray(data.rounds)
@@ -4448,12 +4689,14 @@ const server = http.createServer(async (req, res) => {
         const signup = signupById.get(player.signupId);
         return signup ? { ...player, badges: badgeCollectionFor(data, signup) } : player;
       });
-      if (!isAdmin(req)) {
-        const hiddenSignupIds = new Set(data.playerListExclusions || []);
+      if (!hasMhlProAdminAccess) {
         data.mhlPro = {
           donationPerks: data.mhlPro.donationPerks,
           tiers: data.mhlPro.tiers,
         };
+      }
+      if (!isAdmin(req)) {
+        const hiddenSignupIds = new Set(data.playerListExclusions || []);
         delete data.leagueTransferRequests;
         data.players = data.players.filter(player => !hiddenSignupIds.has(player.signupId));
         data.signups = data.signups.map(({ steam, steamId, bannerNotificationState, ...signup }) => signup);
@@ -4476,20 +4719,70 @@ const server = http.createServer(async (req, res) => {
         delete data.trackedStatGames;
         delete data.season2TrackedMatches;
       } else {
-        data.trackedStatGames = trimTrackedStatGames(data.trackedStatGames);
+        data.trackedStatGames = trimTrackedStatGames(
+          data.trackedStatGames,
+          pendingTrackedGameIds(data),
+        );
         data.season2TrackedMatches = Array.isArray(data.season2TrackedMatches)
           ? data.season2TrackedMatches.map(({ report, players, ...match }) => match)
           : [];
       }
       delete data.unclassifiedTrackedGames;
+      if (!isAdmin(req)) {
+        delete data.trackedGameReports;
+        delete data.trackedGameSequence;
+      }
       data.signups = data.signups.map(signup => ({ ...signup, ...signupValues(signup) }));
       const {
         playerStats, modStatEventIds, season2PlayerStats, season2ModStatEventIds,
         statsImportLogs, ...responseData
       } = data;
-      return send(res, 200, { ...responseData, hasLogo: !!logo, logoUrl: logo ? logo.url : '' });
+      return send(res, 200, {
+        ...responseData,
+        hasLogo: !!logo,
+        logoUrl: logo ? logo.url : '',
+        mhlProAdminAccess: hasMhlProAdminAccess,
+      });
     }
     if (p === '/api/me') return send(res, 200, { admin: isAdmin(req) });
+
+    if (p === '/api/admin/mhl-pro/reauth' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Sign in to the admin view first.' });
+      const adminToken = getCookie(req, 'mhl_session');
+      const ip = clientIp(req);
+      const failure = fails.get(ip) || { n: 0, until: 0 };
+      if (failure.until > Date.now())
+        return send(res, 429, { error: 'Too many attempts. Try again in a few minutes.' });
+      let payload;
+      try {
+        payload = JSON.parse(await readBody(req, 2_000) || '{}');
+      } catch {
+        return send(res, 400, { error: 'The password request is invalid.' });
+      }
+      if (!(await checkPassword(payload && payload.password || ''))) {
+        failure.n++;
+        if (failure.n >= 5) { failure.until = Date.now() + 5 * 60000; failure.n = 0; }
+        fails.set(ip, failure);
+        return send(res, 401, { error: 'Wrong password' });
+      }
+      fails.delete(ip);
+      for (const [proofToken, proof] of mhlProAdminPasswordProofs)
+        if (proof.adminToken === adminToken) mhlProAdminPasswordProofs.delete(proofToken);
+      const proofToken = crypto.randomBytes(32).toString('hex');
+      mhlProAdminPasswordProofs.set(proofToken, {
+        adminToken,
+        expires: Date.now() + STEAM_STATE_MS,
+      });
+      for (const [token, session] of mhlProAdminSessions)
+        if (session.adminToken === adminToken) mhlProAdminSessions.delete(token);
+      const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+      return send(res, 200, { ok: true }, 'application/json', {
+        'Set-Cookie': [
+          `mhl_pro_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`,
+          `mhl_proof=${proofToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${STEAM_STATE_MS / 1000}${secure}`,
+        ],
+      });
+    }
 
     if (p === '/api/login' && req.method === 'POST') {
       const ip = clientIp(req);
@@ -4508,8 +4801,22 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': `mhl_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${secure}` });
     }
     if (p === '/api/logout' && req.method === 'POST') {
-      const t = getCookie(req, 'mhl_session'); if (t) sessions.delete(t);
-      return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': 'mhl_session=; Max-Age=0; Path=/' });
+      const t = getCookie(req, 'mhl_session');
+      if (t) {
+        sessions.delete(t);
+        for (const [proofToken, proof] of mhlProAdminPasswordProofs)
+          if (proof.adminToken === t) mhlProAdminPasswordProofs.delete(proofToken);
+        for (const [token, session] of mhlProAdminSessions)
+          if (session.adminToken === t) mhlProAdminSessions.delete(token);
+      }
+      const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+      return send(res, 200, { ok: true }, 'application/json', {
+        'Set-Cookie': [
+          `mhl_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`,
+          `mhl_pro_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`,
+          `mhl_proof=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
+        ],
+      });
     }
     if (p === '/api/admin/league-requests/respond' && req.method === 'POST') {
       if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
@@ -4632,6 +4939,22 @@ const server = http.createServer(async (req, res) => {
         }
       }
       const current = readData();
+      const hasMhlProAdminAccess = !!mhlProAdminSession(req);
+      if (!hasMhlProAdminAccess && incoming.mhlPro &&
+          typeof incoming.mhlPro === 'object' && !Array.isArray(incoming.mhlPro)) {
+        const currentMhlPro = normalizeMhlPro(current.mhlPro);
+        const requestedMhlPro = normalizeMhlPro(incoming.mhlPro);
+        const currentConfig = JSON.stringify({
+          donationPerks: currentMhlPro.donationPerks,
+          tiers: currentMhlPro.tiers,
+        });
+        const requestedConfig = JSON.stringify({
+          donationPerks: requestedMhlPro.donationPerks,
+          tiers: requestedMhlPro.tiers,
+        });
+        if (requestedConfig !== currentConfig)
+          return send(res, 403, { error: 'Re-authenticate in the MHL Pro tab to edit its settings.' });
+      }
       const currentExclusions = new Set(Array.isArray(current.playerListExclusions) ? current.playerListExclusions : []);
       const requestedSignups = Array.isArray(incoming.signups) ? incoming.signups : current.signups;
       const incomingSignupIds = new Set(requestedSignups
@@ -4646,7 +4969,8 @@ const server = http.createServer(async (req, res) => {
         players: incomingPlayers.filter(player =>
           !(player && removedExcludedSignupIds.has(player.signupId))),
       });
-      if (!incoming.mhlPro || typeof incoming.mhlPro !== 'object' || Array.isArray(incoming.mhlPro))
+      if (!hasMhlProAdminAccess ||
+          !incoming.mhlPro || typeof incoming.mhlPro !== 'object' || Array.isArray(incoming.mhlPro))
         clean.mhlPro = normalizeMhlPro(current.mhlPro);
       clean.mhlPro.members = current.mhlPro.members;
       clean.mhlPro.donations = current.mhlPro.donations;
@@ -4680,7 +5004,16 @@ const server = http.createServer(async (req, res) => {
       clean.statsImportLogs = Array.isArray(current.statsImportLogs)
         ? current.statsImportLogs.slice(0, MAX_STATS_IMPORT_LOGS)
         : [];
-      clean.trackedStatGames = trimTrackedStatGames(current.trackedStatGames);
+      clean.trackedStatGames = trimTrackedStatGames(
+        current.trackedStatGames,
+        pendingTrackedGameIds(current),
+      );
+      clean.trackedGameReports = Array.isArray(current.trackedGameReports)
+        ? current.trackedGameReports
+        : [];
+      clean.trackedGameSequence = Number.isSafeInteger(current.trackedGameSequence)
+        ? current.trackedGameSequence
+        : 0;
       clean.season2TrackedMatches = Array.isArray(current.season2TrackedMatches)
         ? current.season2TrackedMatches
         : [];

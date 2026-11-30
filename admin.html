@@ -298,7 +298,15 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 <script>
 const MHLA = (() => {
   const root = document.getElementById('root');
-  let D = null, dirty = false, tab = 'teams', teamSeason = 'season2', matchSeason = 'season2', trackedMatchSeason = 'pug', acceptingTrackedMatchId = '', trackedMatchError = '', playerFilter = '', playerSearch = '', signupSort = 'value-desc', signupSearch = '', trackedStatsEdits = {}, season2TrackedStatsEdits = {}, trackedGameStatsEdits = {}, playerStatField = 'season2:goals', statsImportReports = null, statsImportMessage = '', bannerImportMessage = '';
+  let D = null, dirty = false, tab = 'teams', teamSeason = 'season2', matchSeason = 'season2', trackedMatchSeason = 'pug', acceptingTrackedMatchId = '', trackedMatchError = '', resolvingReportId = '', reportsError = '', mhlProAuthNotice = '', playerFilter = '', playerSearch = '', signupSort = 'value-desc', signupSearch = '', trackedStatsEdits = {}, season2TrackedStatsEdits = {}, trackedGameStatsEdits = {}, playerStatField = 'season2:goals', statsImportReports = null, statsImportMessage = '', bannerImportMessage = '';
+  let seasonDefaultsInitialized = false;
+  const setActiveSeasonDefaults = value => {
+    const activeSeason = value === 'season2' ? 'season2' : 'season1';
+    teamSeason = activeSeason;
+    matchSeason = activeSeason;
+    trackedMatchSeason = activeSeason === 'season2' ? 'season2' : 'pug';
+    playerStatField = `${activeSeason === 'season2' ? 'season2' : 'pug'}:goals`;
+  };
   const bannerSectionOpen = {};
   const bannerCardOpen = new Map();
   const trackedGamePlayerSelections = new Map();
@@ -822,6 +830,23 @@ const MHLA = (() => {
   async function start() {
     const r = await fetch('/api/data', { cache: 'no-store' });
     D = await r.json();
+    D.trackedGameReports = Array.isArray(D.trackedGameReports) ? D.trackedGameReports : [];
+    const mhlProResult = new URLSearchParams(location.search).get('mhlpro');
+    mhlProAuthNotice = mhlProResult === 'denied'
+      ? 'That Steam account is not authorized for MHL Pro administration.'
+      : mhlProResult === 'reauth'
+        ? 'Please re-enter the admin password and sign in with the authorized Steam account.'
+        : mhlProResult === 'failed'
+          ? 'Steam sign-in could not be verified. Please try again.'
+          : '';
+    if (mhlProResult) {
+      tab = 'mhlPro';
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+    if (!seasonDefaultsInitialized) {
+      setActiveSeasonDefaults(MHL.seasonFor(D));
+      seasonDefaultsInitialized = true;
+    }
     D.signups = Array.isArray(D.signups) ? D.signups : [];
     D.rounds = Array.isArray(D.rounds) ? D.rounds : [];
     D.matches = Array.isArray(D.matches) ? D.matches : [];
@@ -858,6 +883,8 @@ const MHLA = (() => {
       ? D.season2TrackedMatches : [];
     acceptingTrackedMatchId = '';
     trackedMatchError = '';
+    resolvingReportId = '';
+    reportsError = '';
     trackedStatsEdits = {};
     season2TrackedStatsEdits = {};
     trackedGameStatsEdits = {};
@@ -899,6 +926,8 @@ const MHLA = (() => {
     delete body.trackedStatGames;
     delete body.season2TrackedMatches;
     delete body.unclassifiedTrackedGames;
+    delete body.trackedGameReports;
+    delete body.trackedGameSequence;
     if (Object.keys(trackedStatsEdits).length) body.trackedStatsEdits = trackedStatsEdits;
     if (Object.keys(season2TrackedStatsEdits).length)
       body.season2TrackedStatsEdits = season2TrackedStatsEdits;
@@ -1076,7 +1105,7 @@ const MHLA = (() => {
   }
 
   // frame
-  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['mhlPro', 'MHL Pro'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings']];
+  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['reports', 'Reports'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['mhlPro', 'MHL Pro'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings']];
   function draw() {
     const y = scrollY;
     const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Sections' },
@@ -1098,7 +1127,7 @@ const MHLA = (() => {
           if (dirty && !confirm('You have unsaved changes. Log out anyway?')) return;
           dirty = false; await fetch('/api/logout', { method: 'POST' }); login();
         } }, 'Log out'))));
-    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, players, season1, signups, mhlPro, leagueRequests, badges, news, rules, logs, settings })[tab]());
+    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, reports, players, season1, signups, mhlPro, leagueRequests, badges, news, rules, logs, settings })[tab]());
     document.body.classList.toggle('season2-theme',
       (tab === 'teams' && teamSeason === 'season2') ||
       (tab === 'schedule' && matchSeason === 'season2') ||
@@ -1509,7 +1538,12 @@ const MHLA = (() => {
     const filteredGames = D.trackedStatGames.filter(game => trackedMatchSeason === 'season2'
       ? game.target === 'season2' || game.target === 'both'
       : game.target !== 'season2');
-    const games = trackedMatchSeason === 'season2' ? filteredGames : filteredGames.slice(0, 20);
+    const unresolvedGameIds = new Set(D.trackedGameReports
+      .filter(report => report.status !== 'resolved')
+      .map(report => report.gameId));
+    const games = trackedMatchSeason === 'season2'
+      ? filteredGames
+      : filteredGames.filter((game, index) => index < 20 || unresolvedGameIds.has(game.id));
     const editGameStat = (game, signupId, key, value) => {
       const current = game.playerStats[signupId];
       current[key] = value;
@@ -1603,7 +1637,7 @@ const MHLA = (() => {
         ontoggle: event => trackedGameOpenStates.set(game.id, event.target.open),
       },
         h('summary', { class: 'tracked-game-summary' },
-          h('strong', {}, `Game ${index + 1}`),
+          h('strong', {}, `Game ${game.matchNumber || index + 1}`),
           h('span', {}, `${dateLabel} · ${targetLabel}`)),
         h('div', { class: 'tracked-game-content' },
           playerIds.length
@@ -1686,7 +1720,7 @@ const MHLA = (() => {
       trackedMatchError ? h('p', { class: 'err', role: 'alert' }, trackedMatchError) : null,
       trackedMatchSeason === 'season2'
         ? h('p', { class: 'help' }, 'Season 2 matches are retained without a history limit. Accepting a match publishes its player stats and fills the closest unique scheduled slot for those teams.')
-        : h('p', { class: 'help' }, `Pug game history retains the newest ${games.length} tracked game(s) (maximum 20). Editing a match updates the corresponding Pug totals.`),
+        : h('p', { class: 'help' }, 'Pug history keeps the newest 20 games, plus any older games with unresolved reports. Editing a match updates the corresponding Pug totals.'),
       trackedMatchSeason === 'season2'
         ? matchReviewRows.length
           ? h('div', { class: 'tracked-game-list' }, matchReviewRows)
@@ -1699,6 +1733,72 @@ const MHLA = (() => {
           ? h('div', { class: 'empty' }, h('b', {}, 'No tracked games yet'),
             'Games appear here after the game stats are imported or received by the site.')
           : null,
+    ];
+  }
+
+  async function resolveGameReport(reportId) {
+    if (dirty) {
+      reportsError = 'Save your changes before resolving a report.';
+      draw();
+      return;
+    }
+    resolvingReportId = reportId;
+    reportsError = '';
+    draw();
+    try {
+      const response = await fetch('/api/admin/reports/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reportId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        resolvingReportId = '';
+        dirty = false;
+        return login('Your admin session ended. Log in again to resolve reports.');
+      }
+      if (!response.ok) throw new Error(result.error || 'Could not resolve this report.');
+      await start();
+    } catch (error) {
+      resolvingReportId = '';
+      reportsError = error.message || 'Could not resolve this report.';
+      draw();
+    }
+  }
+
+  function reports() {
+    const items = [...D.trackedGameReports].sort((a, b) =>
+      Number(a.status === 'resolved') - Number(b.status === 'resolved') ||
+      String(b.recordedAt || '').localeCompare(String(a.recordedAt || '')));
+    const rows = items.map(report => {
+      const resolved = report.status === 'resolved';
+      const stats = [
+        Number(report.goals) > 7 ? `${report.goals} goals` : '',
+        Number(report.saves) > 17 ? `${report.saves} saves` : '',
+      ].filter(Boolean).join(' · ');
+      return h('article', { class: 'ed tracked-match-review-row' },
+        h('div', {},
+          h('strong', {}, report.playerName || 'Unknown player'),
+          h('p', { class: 'help', style: 'margin:4px 0 0' },
+            `Match ${report.matchNumber || '—'}${stats ? ` · ${stats}` : ''}`)),
+        resolved
+          ? h('span', { class: 'log-status imported', role: 'status' }, 'Resolved')
+          : h('button', {
+            class: 'btn sm',
+            type: 'button',
+            disabled: !!resolvingReportId,
+            onclick: () => resolveGameReport(report.id),
+          }, resolvingReportId === report.id ? 'Resolving...' : 'Resolve'));
+    });
+    return [
+      head('Reports'),
+      h('p', { class: 'help' },
+        'Completed games are reported when a player records more than 7 goals or more than 17 saves. Unresolved reports keep their match in Matches.'),
+      reportsError ? h('p', { class: 'err', role: 'alert' }, reportsError) : null,
+      rows.length
+        ? h('div', { class: 'tracked-game-list' }, rows)
+        : h('div', { class: 'empty' }, h('b', {}, 'No reports yet'),
+          'High-scoring or high-save games will appear here.'),
     ];
   }
 
@@ -3858,6 +3958,45 @@ const MHLA = (() => {
 
   // MHL Pro
   function mhlPro() {
+    if (!D.mhlProAdminAccess) {
+      const password = h('input', {
+        type: 'password',
+        autocomplete: 'current-password',
+        required: true,
+        'aria-label': 'Admin password',
+      });
+      const error = h('p', { class: 'err', role: 'alert' }, mhlProAuthNotice);
+      return [
+        head('MHL Pro'),
+        h('p', { class: 'help' },
+          'This section requires the admin password again and a fresh Steam sign-in with the authorized account.'),
+        h('form', { class: 'ed', onsubmit: async event => {
+          event.preventDefault();
+          error.textContent = '';
+          if (dirty && !confirm('Continuing will discard your unsaved changes. Continue?')) return;
+          const response = await fetch('/api/admin/mhl-pro/reauth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: password.value }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (response.status === 401 && result.error === 'Sign in to the admin view first.') {
+            dirty = false;
+            return login('Your admin session ended. Log in again before MHL Pro sign-in.');
+          }
+          if (!response.ok) {
+            error.textContent = result.error || 'Could not verify the admin password.';
+            password.select();
+            return;
+          }
+          dirty = false;
+          window.location.assign('/auth/steam?return=%2Fmhl-pro-admin');
+        } },
+          field('Admin password', password),
+          h('button', { class: 'btn', type: 'submit' }, 'Continue to Steam sign-in'),
+          error),
+      ];
+    }
     D.mhlPro = D.mhlPro && typeof D.mhlPro === 'object' ? D.mhlPro : {};
     const tierDefs = [
       ['pro', 'MHL Pro', 250],
@@ -4050,7 +4189,7 @@ const MHLA = (() => {
       h('div', { class: 'ed', style: 'max-width:640px' },
         field('Active season', h('select', {
           value: D.site.activeSeason,
-          onchange: e => { D.site.activeSeason = e.target.value; touch(); },
+          onchange: e => { D.site.activeSeason = e.target.value; setActiveSeasonDefaults(e.target.value); touch(); },
         },
           h('option', { value: 'season1', selected: D.site.activeSeason === 'season1' }, 'Season 1'),
           h('option', { value: 'season2', selected: D.site.activeSeason === 'season2' }, 'Season 2')),
