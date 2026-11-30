@@ -2348,7 +2348,7 @@ const writeData = d => {
   fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
 };
 const readData = () => {
-  const stored = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  const stored = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8').replace(/^\uFEFF/, ''));
   const data = { ...EMPTY, ...stored };
   data.mhlPro = normalizeMhlPro(stored.mhlPro);
   let changed = false;
