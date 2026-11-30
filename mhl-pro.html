@@ -15,11 +15,6 @@
 body.mhl-pro-page{min-height:100vh;background:#07111d;color:#edf2f6}
 body.mhl-pro-page::before{background:radial-gradient(ellipse at 50% 0,rgba(197,157,83,.2),transparent 42%),linear-gradient(180deg,rgba(4,11,20,.62),rgba(4,11,20,.94)),url(/bg.webp) center 28%/cover no-repeat;opacity:1}
 .pro-shell{width:min(1080px,100% - 36px);margin:0 auto;padding:24px 0 80px}
-.pro-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0 24px;border-bottom:1px solid rgba(201,163,92,.3)}
-.pro-brand{display:flex;align-items:center;gap:11px;color:#f5f2eb;font:800 13px var(--body);letter-spacing:.2em;text-transform:uppercase}
-.pro-brand img{width:42px;height:42px;object-fit:contain}
-.pro-back{color:#c8b98f;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
-.pro-back:hover{color:#f3d58b}
 .pro-hero{position:relative;overflow:hidden;margin:34px 0;padding:clamp(28px,6vw,64px);border:1px solid rgba(201,163,92,.32);background:linear-gradient(135deg,rgba(16,34,52,.96),rgba(7,17,29,.92));box-shadow:0 24px 70px rgba(0,0,0,.32)}
 .pro-hero::after{position:absolute;top:-130px;right:-90px;width:340px;height:340px;border:1px solid rgba(201,163,92,.2);border-radius:50%;box-shadow:0 0 0 25px rgba(201,163,92,.035),0 0 0 60px rgba(201,163,92,.025);content:"";pointer-events:none}
 .pro-eyebrow{color:#d8b15d;font-size:11px;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
@@ -100,16 +95,12 @@ body.mhl-pro-page::before{background:radial-gradient(ellipse at 50% 0,rgba(197,1
   .pro-shell{width:calc(100% - 24px);padding-top:14px}
   .pro-payment-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pro-tier-perks ul{grid-template-columns:minmax(0,1fr)}
-  .pro-back{font-size:11px}
 }
 </style>
 </head>
 <body class="mhl-pro-page">
+<header class="mtop" id="mtop"></header>
 <div class="pro-shell">
-  <header class="pro-header">
-    <a class="pro-brand" href="/" aria-label="MHL home"><img src="/logo.webp" alt=""><span>Miniature Hockey League</span></a>
-    <a class="pro-back" href="/">Back to MHL</a>
-  </header>
   <main>
     <section class="pro-hero">
       <p class="pro-eyebrow">The official supporters programme</p>
@@ -148,7 +139,7 @@ body.mhl-pro-page::before{background:radial-gradient(ellipse at 50% 0,rgba(197,1
           </div>
         </div>
         <aside class="pro-panel pro-perks" aria-labelledby="donationPerksHeading">
-          <h3 id="donationPerksHeading">Your contribution</h3>
+          <h3 id="donationPerksHeading">Donator perks</h3>
           <ul id="donationPerks"></ul>
         </aside>
       </div>
@@ -171,6 +162,7 @@ body.mhl-pro-page::before{background:radial-gradient(ellipse at 50% 0,rgba(197,1
     <p>Payments are handled by Stripe. MHL does not store card details.</p>
   </footer>
 </div>
+<script src="/site.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
