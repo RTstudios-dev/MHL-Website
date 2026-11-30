@@ -4741,6 +4741,7 @@ const server = http.createServer(async (req, res) => {
         ...responseData,
         hasLogo: !!logo,
         logoUrl: logo ? logo.url : '',
+        adminAccess: isAdmin(req),
         mhlProAdminAccess: hasMhlProAdminAccess,
       });
     }
@@ -5166,7 +5167,13 @@ const server = http.createServer(async (req, res) => {
         playerStats, modStatEventIds, season2PlayerStats, season2ModStatEventIds,
         ...responseData
       } = clean;
-      return send(res, 200, { ...responseData, hasLogo: !!logo, logoUrl: logo ? logo.url : '' });
+      return send(res, 200, {
+        ...responseData,
+        hasLogo: !!logo,
+        logoUrl: logo ? logo.url : '',
+        adminAccess: true,
+        mhlProAdminAccess: hasMhlProAdminAccess,
+      });
     }
     if (p === '/api/sign-up' && req.method === 'POST') {
       if (!allowPublic('signup:' + clientIp(req), 5, 60 * 60 * 1000)) {
@@ -5291,7 +5298,7 @@ const server = http.createServer(async (req, res) => {
     }
     const s = STATIC[p];
     if (s && req.method === 'GET') {
-      const extra = { 'Cache-Control': 'no-cache' };
+      const extra = { 'Cache-Control': p === '/admin' ? 'no-store' : 'no-cache' };
       if (p === '/admin') extra['X-Robots-Tag'] = 'noindex';
       return send(res, 200, fs.readFileSync(path.join(DIR, s[0])), s[1], extra);
     }

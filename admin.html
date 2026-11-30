@@ -664,13 +664,29 @@ const MHLA = (() => {
   function login(msg) {
     const err = h('p', { class: 'err', role: 'alert' }, msg || '');
     const pw = h('input', { type: 'password', id: 'pw', autocomplete: 'current-password', required: true });
+    const submit = h('button', { class: 'btn', type: 'submit' }, 'Log in');
     const form = h('form', { onsubmit: async e => {
-      e.preventDefault(); err.textContent = '';
-      const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
-      if (r.ok) return start();
-      err.textContent = (await r.json().catch(() => ({}))).error || 'Login failed';
-      pw.select();
-    } }, h('h1', {}, 'MHL Admin'), field('Password', pw), h('button', { class: 'btn', type: 'submit' }, 'Log in'), err);
+      e.preventDefault();
+      err.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Signing in...';
+      try {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw.value }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.ok) return await start();
+        err.textContent = result.error || 'Login failed. Please try again.';
+        pw.select();
+      } catch {
+        err.textContent = 'Could not reach the admin service. Check your connection and try again.';
+      } finally {
+        submit.disabled = false;
+        submit.textContent = 'Log in';
+      }
+    } }, h('h1', {}, 'MHL Admin'), field('Password', pw), submit, err);
     root.replaceChildren(h('div', { class: 'login' }, form));
     pw.focus();
   }
@@ -828,70 +844,88 @@ const MHLA = (() => {
   }
 
   async function start() {
-    const r = await fetch('/api/data', { cache: 'no-store' });
-    D = await r.json();
-    D.trackedGameReports = Array.isArray(D.trackedGameReports) ? D.trackedGameReports : [];
-    const mhlProResult = new URLSearchParams(location.search).get('mhlpro');
-    mhlProAuthNotice = mhlProResult === 'denied'
-      ? 'That Steam account is not authorized for MHL Pro administration.'
-      : mhlProResult === 'reauth'
-        ? 'Please re-enter the admin password and sign in with the authorized Steam account.'
-        : mhlProResult === 'failed'
-          ? 'Steam sign-in could not be verified. Please try again.'
-          : '';
-    if (mhlProResult) {
-      tab = 'mhlPro';
-      history.replaceState(null, '', location.pathname + location.hash);
+    try {
+      const response = await fetch('/api/data', { cache: 'no-store' });
+      if (!response.ok) {
+        login('Could not load the admin view. Please try signing in again.');
+        return;
+      }
+      D = await response.json();
+      if (D.adminAccess !== true) {
+        login('Your admin session ended. Log in again to continue.');
+        return;
+      }
+    } catch {
+      login('Could not load the admin view. Check your connection and try again.');
+      return;
     }
-    if (!seasonDefaultsInitialized) {
-      setActiveSeasonDefaults(MHL.seasonFor(D));
-      seasonDefaultsInitialized = true;
+    try {
+      D.trackedGameReports = Array.isArray(D.trackedGameReports) ? D.trackedGameReports : [];
+      const mhlProResult = new URLSearchParams(location.search).get('mhlpro');
+      mhlProAuthNotice = mhlProResult === 'denied'
+        ? 'That Steam account is not authorized for MHL Pro administration.'
+        : mhlProResult === 'reauth'
+          ? 'Please re-enter the admin password and sign in with the authorized Steam account.'
+          : mhlProResult === 'failed'
+            ? 'Steam sign-in could not be verified. Please try again.'
+            : '';
+      if (mhlProResult) {
+        tab = 'mhlPro';
+        history.replaceState(null, '', location.pathname + location.hash);
+      }
+      if (!seasonDefaultsInitialized) {
+        setActiveSeasonDefaults(MHL.seasonFor(D));
+        seasonDefaultsInitialized = true;
+      }
+      D.signups = Array.isArray(D.signups) ? D.signups : [];
+      D.rounds = Array.isArray(D.rounds) ? D.rounds : [];
+      D.matches = Array.isArray(D.matches) ? D.matches : [];
+      D.season2Rounds = Array.isArray(D.season2Rounds) ? D.season2Rounds : [];
+      D.season2Matches = Array.isArray(D.season2Matches) ? D.season2Matches : [];
+      D.bannedSteamIds = Array.isArray(D.bannedSteamIds) ? D.bannedSteamIds : [];
+      D.playerListExclusions = Array.isArray(D.playerListExclusions) ? D.playerListExclusions : [];
+      D.season1PlayerIds = Array.isArray(D.season1PlayerIds) ? D.season1PlayerIds : [];
+      D.playerGroups = Array.isArray(D.playerGroups) ? D.playerGroups : [];
+      D.badges = Array.isArray(D.badges) ? D.badges : [];
+      D.bannerPoses = Array.isArray(D.bannerPoses) ? D.bannerPoses : [];
+      D.bannerSprites = Array.isArray(D.bannerSprites) ? D.bannerSprites : [];
+      D.borderSprites = Array.isArray(D.borderSprites) ? D.borderSprites : [];
+      D.helmetSprites = Array.isArray(D.helmetSprites) ? D.helmetSprites : [];
+      D.torsoSprites = Array.isArray(D.torsoSprites) ? D.torsoSprites : [];
+      D.stickSprites = Array.isArray(D.stickSprites) ? D.stickSprites : [];
+      D.puckSprites = Array.isArray(D.puckSprites) ? D.puckSprites : [];
+      D.backgroundSprites = Array.isArray(D.backgroundSprites) ? D.backgroundSprites : [];
+      D.bannerDefaults = D.bannerDefaults && typeof D.bannerDefaults === 'object'
+        ? D.bannerDefaults : {};
+      D.mhlPro = D.mhlPro && typeof D.mhlPro === 'object' ? D.mhlPro : {};
+      D.mhlPro.donationPerks = Array.isArray(D.mhlPro.donationPerks) ? D.mhlPro.donationPerks : [];
+      D.mhlPro.tiers = D.mhlPro.tiers && typeof D.mhlPro.tiers === 'object' ? D.mhlPro.tiers : {};
+      for (const [key, name] of [['pro', 'MHL Pro'], ['deluxe', 'MHL Pro Deluxe'], ['elite', 'MHL Pro Elite']]) {
+        D.mhlPro.tiers[key] = D.mhlPro.tiers[key] && typeof D.mhlPro.tiers[key] === 'object'
+          ? D.mhlPro.tiers[key] : { name, perks: [] };
+        D.mhlPro.tiers[key].perks = Array.isArray(D.mhlPro.tiers[key].perks)
+          ? D.mhlPro.tiers[key].perks : [];
+      }
+      D.mhlPro.members = Array.isArray(D.mhlPro.members) ? D.mhlPro.members : [];
+      D.mhlPro.donations = Array.isArray(D.mhlPro.donations) ? D.mhlPro.donations : [];
+      D.trackedStatGames = Array.isArray(D.trackedStatGames) ? D.trackedStatGames : [];
+      D.season2TrackedMatches = Array.isArray(D.season2TrackedMatches)
+        ? D.season2TrackedMatches : [];
+      acceptingTrackedMatchId = '';
+      trackedMatchError = '';
+      resolvingReportId = '';
+      reportsError = '';
+      trackedStatsEdits = {};
+      season2TrackedStatsEdits = {};
+      trackedGameStatsEdits = {};
+      trackedGamePlayerSelections.clear();
+      trackedGameOpenStates.clear();
+      dirty = false;
+      draw();
+    } catch (error) {
+      console.error('Could not initialize the admin view:', error);
+      login('Could not initialize the admin view. Refresh the page or sign in again.');
     }
-    D.signups = Array.isArray(D.signups) ? D.signups : [];
-    D.rounds = Array.isArray(D.rounds) ? D.rounds : [];
-    D.matches = Array.isArray(D.matches) ? D.matches : [];
-    D.season2Rounds = Array.isArray(D.season2Rounds) ? D.season2Rounds : [];
-    D.season2Matches = Array.isArray(D.season2Matches) ? D.season2Matches : [];
-    D.bannedSteamIds = Array.isArray(D.bannedSteamIds) ? D.bannedSteamIds : [];
-    D.playerListExclusions = Array.isArray(D.playerListExclusions) ? D.playerListExclusions : [];
-    D.season1PlayerIds = Array.isArray(D.season1PlayerIds) ? D.season1PlayerIds : [];
-    D.playerGroups = Array.isArray(D.playerGroups) ? D.playerGroups : [];
-    D.badges = Array.isArray(D.badges) ? D.badges : [];
-    D.bannerPoses = Array.isArray(D.bannerPoses) ? D.bannerPoses : [];
-    D.bannerSprites = Array.isArray(D.bannerSprites) ? D.bannerSprites : [];
-    D.borderSprites = Array.isArray(D.borderSprites) ? D.borderSprites : [];
-    D.helmetSprites = Array.isArray(D.helmetSprites) ? D.helmetSprites : [];
-    D.torsoSprites = Array.isArray(D.torsoSprites) ? D.torsoSprites : [];
-    D.stickSprites = Array.isArray(D.stickSprites) ? D.stickSprites : [];
-    D.puckSprites = Array.isArray(D.puckSprites) ? D.puckSprites : [];
-    D.backgroundSprites = Array.isArray(D.backgroundSprites) ? D.backgroundSprites : [];
-    D.bannerDefaults = D.bannerDefaults && typeof D.bannerDefaults === 'object'
-      ? D.bannerDefaults : {};
-    D.mhlPro = D.mhlPro && typeof D.mhlPro === 'object' ? D.mhlPro : {};
-    D.mhlPro.donationPerks = Array.isArray(D.mhlPro.donationPerks) ? D.mhlPro.donationPerks : [];
-    D.mhlPro.tiers = D.mhlPro.tiers && typeof D.mhlPro.tiers === 'object' ? D.mhlPro.tiers : {};
-    for (const [key, name] of [['pro', 'MHL Pro'], ['deluxe', 'MHL Pro Deluxe'], ['elite', 'MHL Pro Elite']]) {
-      D.mhlPro.tiers[key] = D.mhlPro.tiers[key] && typeof D.mhlPro.tiers[key] === 'object'
-        ? D.mhlPro.tiers[key] : { name, perks: [] };
-      D.mhlPro.tiers[key].perks = Array.isArray(D.mhlPro.tiers[key].perks)
-        ? D.mhlPro.tiers[key].perks : [];
-    }
-    D.mhlPro.members = Array.isArray(D.mhlPro.members) ? D.mhlPro.members : [];
-    D.mhlPro.donations = Array.isArray(D.mhlPro.donations) ? D.mhlPro.donations : [];
-    D.trackedStatGames = Array.isArray(D.trackedStatGames) ? D.trackedStatGames : [];
-    D.season2TrackedMatches = Array.isArray(D.season2TrackedMatches)
-      ? D.season2TrackedMatches : [];
-    acceptingTrackedMatchId = '';
-    trackedMatchError = '';
-    resolvingReportId = '';
-    reportsError = '';
-    trackedStatsEdits = {};
-    season2TrackedStatsEdits = {};
-    trackedGameStatsEdits = {};
-    trackedGamePlayerSelections.clear();
-    trackedGameOpenStates.clear();
-    dirty = false;
-    draw();
   }
 
   async function loadStatsImportLogs() {
@@ -923,6 +957,7 @@ const MHLA = (() => {
     const body = { ...D };
     delete body.hasLogo;
     delete body.logoUrl;
+    delete body.adminAccess;
     delete body.trackedStatGames;
     delete body.season2TrackedMatches;
     delete body.unclassifiedTrackedGames;
@@ -4213,7 +4248,23 @@ const MHLA = (() => {
     ];
   }
 
-  return { start, login, check: async () => ((await (await fetch('/api/me')).json()).admin ? start() : login()) };
+  async function check() {
+    root.replaceChildren(h('div', { class: 'login' }, h('p', {}, 'Checking admin access...')));
+    try {
+      const response = await fetch('/api/me', { cache: 'no-store' });
+      if (!response.ok) {
+        login('Could not verify your admin session. Enter your password to try again.');
+        return;
+      }
+      const result = await response.json();
+      if (result.admin) return await start();
+      login();
+    } catch {
+      login('Could not check admin access. Enter your password to try again.');
+    }
+  }
+
+  return { start, login, check };
 })();
 MHLA.check();
 </script>
