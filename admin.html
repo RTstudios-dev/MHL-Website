@@ -893,7 +893,7 @@ const MHLA = (() => {
         history.replaceState(null, '', location.pathname + location.hash);
       }
       if (!seasonDefaultsInitialized) {
-        setActiveSeasonDefaults(MHL.seasonFor(D));
+        setActiveSeasonDefaults(D.site && D.site.activeSeason);
         seasonDefaultsInitialized = true;
       }
       D.signups = Array.isArray(D.signups) ? D.signups : [];
