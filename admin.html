@@ -691,6 +691,25 @@ const MHLA = (() => {
     pw.focus();
   }
 
+  function initializationError(error) {
+    const message = error instanceof Error && error.message
+      ? error.message
+      : 'An unexpected error occurred while preparing the admin view.';
+    const retry = h('button', {
+      class: 'btn',
+      type: 'button',
+      onclick: () => start(),
+    }, 'Retry');
+    const form = h('form', { onsubmit: event => event.preventDefault() },
+      h('h1', {}, 'MHL Admin'),
+      h('p', { class: 'err', role: 'alert' },
+        'Your password was accepted, but the admin view could not be initialized.'),
+      h('p', { class: 'help', role: 'status' }, message),
+      retry);
+    root.replaceChildren(h('div', { class: 'login' }, form));
+    retry.focus();
+  }
+
   function uploadedPngList() {
     D.bannerPoses = Array.isArray(D.bannerPoses) ? D.bannerPoses : [];
     D.badges = Array.isArray(D.badges) ? D.badges : [];
@@ -924,7 +943,7 @@ const MHLA = (() => {
       draw();
     } catch (error) {
       console.error('Could not initialize the admin view:', error);
-      login('Could not initialize the admin view. Refresh the page or sign in again.');
+      initializationError(error);
     }
   }
 
