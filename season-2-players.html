@@ -200,6 +200,7 @@
   };
   const showPickControls = () => draftState.active && !!draftState.captainTeamId;
   const pickButton = player => {
+    if (draftPrice(player) <= 0) return '';
     if ((draftState.captainSignupIds || []).includes(player.id)) {
       return '<span class="captain-unavailable" aria-label="Team captains cannot be drafted">Captain</span>';
     }
@@ -210,6 +211,7 @@
       aria-label="Pick ${MHL.esc(player.name)}"${disabled ? ' disabled' : ''}>Pick</button>`;
   };
   const buyButton = player => {
+    if (draftPrice(player) <= 0) return '';
     if ((draftState.captainSignupIds || []).includes(player.id)) return '';
     const budget = Number(draftState.teamBudgets[draftState.captainTeamId]) || 0;
     const disabled = ownSignupId === player.id || draftPrice(player) > budget;
@@ -284,7 +286,8 @@
     drawTeamsBoard();
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
-    const availableSignups = signups().filter(player => !player.team && !captainIds.has(player.id));
+    const availableSignups = signups().filter(player =>
+      !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
     const list = availableSignups.filter(player => player.id !== ownSignupId && (!query || [
       player.name, player.discord, player.position, player.captain,
       (teams.find(team => team.id === player.team) || {}).name,

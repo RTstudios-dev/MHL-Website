@@ -8,7 +8,6 @@
     ['/season-2-players', 'Season 2 Players'],
   ];
   const here = location.pathname.replace(/\/+$/, '') || '/';
-  const sandboxUrl = value => root.MHLSandboxUrl ? root.MHLSandboxUrl(value) : value;
   const current = here.startsWith('/team/') || ['/matches', '/standings', '/teams'].includes(here) ? '/league' : here;
   const draftBoard = '/season-2-players';
   const cur = href => href === current ? ' aria-current="page"' : '';
@@ -128,11 +127,13 @@
       stick: 'Stick',
       border: 'Border',
     };
-    const notifications = Array.isArray(result.notifications) ? result.notifications : [];
+    const notifications = Array.isArray(result.notifications)
+      ? result.notifications.filter(notification => !notification.read)
+      : [];
     if (!notifications.length) {
       const empty = document.createElement('li');
       empty.className = 'notification-empty';
-      empty.textContent = 'No notifications yet.';
+      empty.textContent = 'No unread notifications.';
       list.append(empty);
       return;
     }
@@ -187,9 +188,9 @@
         menu.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
         stopNotificationAnimation();
-        markRead.then(() => location.assign(sandboxUrl(destination))).catch(error => {
+        markRead.then(() => location.assign(destination)).catch(error => {
           console.error('Could not mark the player notification as read:', error);
-          location.assign(sandboxUrl(destination));
+          location.assign(destination);
         });
       });
       item.append(link);
@@ -210,7 +211,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not check the draft turn.');
       if (result.active && result.captainTeamId && result.currentTeamId === result.captainTeamId) {
-        location.replace(sandboxUrl(draftBoard));
+        location.replace(draftBoard);
       }
     } finally {
       checkingDraftTurn = false;

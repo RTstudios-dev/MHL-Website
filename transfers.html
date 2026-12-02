@@ -46,6 +46,7 @@
     }
   };
   const playerPrice = player => Math.max(Number(player.skaterValue) || 0, Number(player.goalieValue) || 0);
+  const playerCanTransfer = player => playerPrice(player) > 0;
   const playerResultButton = (player, teamName = '') => {
     const name = player.name || 'Unnamed player';
     const button = document.createElement('button');
@@ -125,9 +126,13 @@
     if (!targetTeamId || !targetIds.size || !offeredIds.size) return { valid: false, text: 'Select requested players and offered players.' };
     const targetTeam = state.teams.find(team => team.id === targetTeamId);
     if (!targetTeam) return { valid: false, text: 'Choose a valid team.' };
-    const fromAfter = state.roster.filter(player => !offeredIds.has(player.id));
-    targetIds.forEach(id => { const player = targetTeam.players.find(item => item.id === id); if (player) fromAfter.push(player); });
+    const targets = targetTeam.players.filter(player => targetIds.has(player.id));
     const offered = state.roster.filter(player => offeredIds.has(player.id));
+    if (targets.length !== targetIds.size || offered.length !== offeredIds.size
+        || [...targets, ...offered].some(player => !playerCanTransfer(player)))
+      return { valid: false, text: 'Players must have a value above 0 to be traded.' };
+    const fromAfter = state.roster.filter(player => !offeredIds.has(player.id));
+    fromAfter.push(...targets);
     const toAfter = targetTeam.players.filter(player => !targetIds.has(player.id)).concat(offered);
     const fromValue = fromAfter.reduce((sum, player) => sum + playerPrice(player), 0);
     const toValue = toAfter.reduce((sum, player) => sum + playerPrice(player), 0);
@@ -139,11 +144,9 @@
   const renderTrade = () => {
     const targetTeam = state.teams.find(team => team.id === targetTeamId);
     const targetPlayers = targetTeam
-      ? targetTeam.players.map(player => ({ ...player, teamName: targetTeam.name }))
-      : state.teams.flatMap(team => team.id === state.team.id ? [] : team.players.map(player => ({
-        ...player,
-        teamName: team.name,
-      })));
+      ? targetTeam.players.filter(playerCanTransfer).map(player => ({ ...player, teamName: targetTeam.name }))
+      : state.teams.flatMap(team => team.id === state.team.id ? [] : team.players
+        .filter(playerCanTransfer).map(player => ({ ...player, teamName: team.name })));
     const validity = calculateTradeValidity();
     const section = document.createElement('section');
     section.className = 'transfer-panel transfer-builder';
@@ -227,7 +230,7 @@
     updateTargetResults();
     section.append(searchWrap);
     const requestedPlayers = targetTeam
-      ? targetTeam.players.filter(player => targetIds.has(player.id))
+      ? targetTeam.players.filter(player => playerCanTransfer(player) && targetIds.has(player.id))
       : [];
     appendSelectedPlayers(section, 'Requested Players', requestedPlayers, id => {
       targetIds.delete(id);
@@ -258,7 +261,7 @@
     offeredSearchWrap.append(offeredResults);
     const updateOfferedResults = () => renderPlayerDropdown(
       offeredResults,
-      state.roster.filter(player => !offeredIds.has(player.id)),
+      state.roster.filter(player => playerCanTransfer(player) && !offeredIds.has(player.id)),
       offeredSearch,
       player => {
         offeredIds.add(player.id);
@@ -298,7 +301,7 @@
     updateOfferedResults();
     section.append(offeredSearchWrap);
     appendSelectedPlayers(section, 'Offered Players',
-      state.roster.filter(player => offeredIds.has(player.id)),
+      state.roster.filter(player => playerCanTransfer(player) && offeredIds.has(player.id)),
       id => { offeredIds.delete(id); render(); });
 
     const message = document.createElement('label');
@@ -348,6 +351,7 @@
     rosterPanel.className = 'transfer-panel';
     rosterPanel.innerHTML = `<div class="transfer-panel-heading"><h2>${esc(state.team.name)} roster</h2></div>`;
     state.roster.forEach(player => {
+      if (!playerCanTransfer(player)) return;
       const row = document.createElement('div');
       row.className = 'transfer-player-row';
       row.innerHTML = `<div><strong>${esc(player.name)}</strong><span>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)}</span></div>`;
