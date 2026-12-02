@@ -510,6 +510,360 @@ const SANDBOX_RUNTIME = String.raw`(() => {
     else next.searchParams.delete('actor');
     location.assign(next.href);
   });
+  if (window.self === window.top) {
+    const installSandboxControls = () => {
+      const style = document.createElement('style');
+      style.textContent = [
+        "#mhlSandboxCaptainSwitcher{position:fixed;top:16px;right:16px;z-index:2147483647;width:min(430px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:16px;border:1px solid var(--gold,#c9a35c);background:var(--paper,#151418);color:var(--ink,#ece6da);box-shadow:0 12px 32px #000b;font:14px/1.5 var(--body,system-ui,sans-serif)}",
+        "#mhlSandboxCaptainSwitcher[hidden]{display:none!important}",
+        "#mhlSandboxCaptainSwitcher h2{margin:0;font:600 18px/1.25 var(--disp,system-ui,sans-serif)}",
+        "#mhlSandboxCaptainSwitcher p{margin:0 0 12px;color:var(--muted,#8f887d);font-size:12px}",
+        "#mhlSandboxCaptainSwitcher label{display:grid;min-width:0;gap:5px;margin:0;font-weight:600}",
+        "#mhlSandboxCaptainSwitcher select,#mhlSandboxCaptainSwitcher input[type=number]{width:100%;min-height:42px;padding:8px;background:var(--ice,#111013);border:1px solid var(--line,#26242b);color:inherit;font:inherit}",
+        "#mhlSandboxCaptainSwitcher .sandbox-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-switches,#mhlSandboxCaptainSwitcher .sandbox-actions{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-switches label{display:flex;align-items:center;gap:7px}",
+        "#mhlSandboxCaptainSwitcher input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--gold,#c9a35c)}",
+        "#mhlSandboxCaptainSwitcher button{min-height:36px;padding:5px 12px;border:1px solid var(--line,#26242b);background:transparent;color:inherit;font:inherit;cursor:pointer}",
+        "#mhlSandboxCaptainSwitcher button:disabled{opacity:.5;cursor:default}",
+        "#mhlSandboxCaptainSwitcher button:focus-visible,#mhlSandboxCaptainSwitcher select:focus-visible,#mhlSandboxCaptainSwitcher input:focus-visible{outline:2px solid var(--gold,#c9a35c);outline-offset:2px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-control-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-control-heading button{min-height:30px;padding:2px 8px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-requests{display:grid;gap:8px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-request{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--line,#26242b)}",
+        "#mhlSandboxCaptainSwitcher .sandbox-request-actions{display:flex;gap:6px;flex-shrink:0}",
+        "#mhlSandboxCaptainSwitcher .sandbox-control-error{color:#e08474}",
+        "#mhlSandboxViewportPreview{position:fixed;inset:0;z-index:2147483645;display:grid;place-items:center;background:#000d}",
+        "#mhlSandboxViewportPreview iframe{display:block;border:0;background:#fff;box-shadow:0 12px 32px #000b}",
+        "#mhlSandboxViewportPreview button{position:absolute;top:12px;left:12px;min-height:36px;padding:5px 12px;border:1px solid #fff;background:#151418;color:#fff;font:14px/1.5 system-ui,sans-serif;cursor:pointer}",
+        "@media(max-width:480px){#mhlSandboxCaptainSwitcher{top:8px;right:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}#mhlSandboxCaptainSwitcher .sandbox-settings-grid{grid-template-columns:1fr}#mhlSandboxCaptainSwitcher .sandbox-request{align-items:flex-start;flex-direction:column}}",
+      ].join('');
+      document.head.append(style);
+      const panel = document.createElement('aside');
+      panel.id = 'mhlSandboxCaptainSwitcher';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-label', 'Sandbox controls');
+      panel.hidden = sessionStorage.getItem('mhlSandboxControlsOpen') !== '1';
+      const headingBar = document.createElement('div');
+      headingBar.className = 'sandbox-control-heading';
+      const title = document.createElement('h2');
+      title.textContent = 'Sandbox controls';
+      const aspect = document.createElement('select');
+      aspect.setAttribute('aria-label', 'Preview aspect ratio');
+      [
+        ['full', 'Full browser'],
+        ['16/9', 'Standard PC · 16:9'],
+        ['4/3', 'Classic · 4:3'],
+        ['1/1', 'Square · 1:1'],
+        ['9/16', 'Mobile · 9:16'],
+      ].forEach(([value, text]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        aspect.append(option);
+      });
+      aspect.value = sessionStorage.getItem('mhlSandboxPreviewAspect') || 'full';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.textContent = 'Close';
+      headingBar.append(title, close);
+      const hint = document.createElement('p');
+      hint.textContent = 'Ctrl+Shift+S toggles this panel. Switching captain reloads the page with that captain’s information.';
+      const accountSelect = document.createElement('select');
+      accountSelect.setAttribute('aria-label', 'Active sandbox captain');
+      const teamCount = document.createElement('select');
+      teamCount.setAttribute('aria-label', 'Sandbox team count');
+      [['6', '6 teams'], ['12', '12 teams']].forEach(([value, text]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        teamCount.append(option);
+      });
+      const budget = document.createElement('input');
+      budget.type = 'number';
+      budget.min = '1000000';
+      budget.max = '200000000';
+      budget.step = '1000000';
+      budget.setAttribute('aria-label', 'Sandbox starting team budget');
+      const firstCaptain = document.createElement('select');
+      firstCaptain.setAttribute('aria-label', 'First eligible captain');
+      const showTeams = document.createElement('input');
+      showTeams.type = 'checkbox';
+      const enableBuying = document.createElement('input');
+      enableBuying.type = 'checkbox';
+      const switches = document.createElement('div');
+      switches.className = 'sandbox-switches';
+      const makeToggle = (input, text) => {
+        const label = document.createElement('label');
+        const caption = document.createElement('span');
+        caption.textContent = text;
+        label.append(input, caption);
+        switches.append(label);
+      };
+      makeToggle(showTeams, 'Show Season 2 Teams');
+      makeToggle(enableBuying, 'Enable buying');
+      const settingsGrid = document.createElement('div');
+      settingsGrid.className = 'sandbox-settings-grid';
+      const makeField = (text, control) => {
+        const label = document.createElement('label');
+        const caption = document.createElement('span');
+        caption.textContent = text;
+        label.append(caption, control);
+        settingsGrid.append(label);
+      };
+      makeField('Preview size', aspect);
+      makeField('Act as captain', accountSelect);
+      makeField('Teams in sandbox', teamCount);
+      makeField('Starting budget per team', budget);
+      makeField('First eligible captain', firstCaptain);
+      const actions = document.createElement('div');
+      actions.className = 'sandbox-actions';
+      const draftButton = document.createElement('button');
+      draftButton.type = 'button';
+      const resetButton = document.createElement('button');
+      resetButton.type = 'button';
+      resetButton.textContent = 'Reset sandbox';
+      actions.append(draftButton, resetButton);
+      const status = document.createElement('p');
+      status.setAttribute('role', 'status');
+      const requestsHeading = document.createElement('h3');
+      requestsHeading.textContent = 'Sandbox League Requests';
+      const requests = document.createElement('div');
+      requests.className = 'sandbox-requests';
+      panel.append(headingBar, hint, settingsGrid, switches, actions, status, requestsHeading, requests);
+      document.body.append(panel);
+      let previewLayer = null;
+      let resizePreview = null;
+      let togglePanelHandler = null;
+      const setPreviewAspect = value => {
+        sessionStorage.setItem('mhlSandboxPreviewAspect', value);
+        if (previewLayer) {
+          previewLayer.remove();
+          previewLayer = null;
+        }
+        if (resizePreview) {
+          window.removeEventListener('resize', resizePreview);
+          resizePreview = null;
+        }
+        if (value === 'full') return;
+        const parts = value.split('/').map(Number);
+        if (parts.length !== 2 || !parts.every(part => Number.isFinite(part) && part > 0)) return;
+        previewLayer = document.createElement('div');
+        previewLayer.id = 'mhlSandboxViewportPreview';
+        const frame = document.createElement('iframe');
+        frame.title = 'Sandbox viewport preview';
+        frame.src = location.href;
+        frame.addEventListener('load', () => {
+          if (togglePanelHandler && frame.contentDocument)
+            frame.contentDocument.addEventListener('keydown', togglePanelHandler);
+        });
+        const exit = document.createElement('button');
+        exit.type = 'button';
+        exit.textContent = 'Exit preview';
+        exit.addEventListener('click', () => {
+          aspect.value = 'full';
+          setPreviewAspect('full');
+        });
+        previewLayer.append(frame, exit);
+        document.body.append(previewLayer);
+        resizePreview = () => {
+          const baseHeight = 780;
+          const baseWidth = baseHeight * parts[0] / parts[1];
+          const scale = Math.max(0.1, Math.min(
+            1,
+            (window.innerWidth - 24) / baseWidth,
+            (window.innerHeight - 24) / baseHeight,
+          ));
+          frame.style.width = Math.round(baseWidth * scale) + 'px';
+          frame.style.height = Math.round(baseHeight * scale) + 'px';
+        };
+        resizePreview();
+        window.addEventListener('resize', resizePreview);
+      };
+      aspect.addEventListener('change', () => setPreviewAspect(aspect.value));
+      let settings = null;
+      let refreshTimer = 0;
+      const callJson = async (path, options = {}) => {
+        const response = await window.fetch(path, {
+          ...options,
+          cache: 'no-store',
+          headers: options.body
+            ? { 'Content-Type': 'application/json', ...(options.headers || {}) }
+            : options.headers,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'The sandbox request could not be completed.');
+        return result;
+      };
+      const showError = error => {
+        status.className = 'sandbox-control-error';
+        status.textContent = error.message || 'The sandbox request could not be completed.';
+        console.error('Could not update sandbox controls:', error);
+      };
+      const addFieldOptions = (select, captains) => {
+        select.replaceChildren(...captains.map(captain => {
+          const option = document.createElement('option');
+          option.value = captain.key;
+          option.textContent = captain.name;
+          option.dataset.actorId = captain.id;
+          return option;
+        }));
+      };
+      const renderRequests = pendingRequests => {
+        requests.replaceChildren();
+        if (!pendingRequests.length) {
+          const empty = document.createElement('p');
+          empty.textContent = 'No pending sandbox requests.';
+          requests.append(empty);
+          return;
+        }
+        pendingRequests.forEach(request => {
+          const row = document.createElement('div');
+          row.className = 'sandbox-request';
+          const summary = document.createElement('span');
+          summary.textContent = String(request.playerName || 'Player') + ' · '
+            + String(request.teamName || 'Team') + ' · '
+            + (Number(request.value) / 1000000).toFixed(1) + 'M';
+          const buttons = document.createElement('div');
+          buttons.className = 'sandbox-request-actions';
+          [['accept', 'Approve'], ['reject', 'Deny']].forEach(([action, label]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.addEventListener('click', async () => {
+              button.disabled = true;
+              try {
+                await callJson('/api/admin/league-requests/respond', {
+                  method: 'POST',
+                  body: JSON.stringify({ requestId: request.id, action }),
+                });
+                await loadState();
+              } catch (error) {
+                button.disabled = false;
+                showError(error);
+              }
+            });
+            buttons.append(button);
+          });
+          row.append(summary, buttons);
+          requests.append(row);
+        });
+      };
+      const loadState = async () => {
+        status.className = '';
+        status.textContent = 'Loading sandbox settings…';
+        try {
+          const result = await callJson('/api/admin/website-testing/state');
+          const captains = Array.isArray(result.captains) ? result.captains : [];
+          settings = result.settings;
+          if (!settings || !captains.length) throw new Error('Sandbox settings or captain accounts are unavailable.');
+          addFieldOptions(accountSelect, captains);
+          accountSelect.value = captains.some(captain => captain.id === actor)
+            ? captains.find(captain => captain.id === actor).key : '';
+          addFieldOptions(firstCaptain, captains);
+          firstCaptain.value = settings.firstCaptain;
+          teamCount.value = String(settings.teamCount);
+          budget.value = String(settings.teamBudget);
+          showTeams.checked = settings.showTeams;
+          enableBuying.checked = settings.enableBuying;
+          draftButton.textContent = settings.draftActive ? 'Stop draft' : 'Start draft';
+          renderRequests(Array.isArray(result.pendingRequests) ? result.pendingRequests : []);
+          status.textContent = accountSelect.value
+            ? 'Settings save automatically. Switching captain reloads their account data.'
+            : 'Choose a sandbox captain account.';
+        } catch (error) {
+          showError(error);
+        }
+      };
+      const refreshRequests = async () => {
+        try {
+          const result = await callJson('/api/admin/website-testing/state');
+          renderRequests(Array.isArray(result.pendingRequests) ? result.pendingRequests : []);
+        } catch (error) {
+          showError(error);
+        }
+      };
+      const saveSettings = async () => {
+        try {
+          const teamBudget = Number(budget.value);
+          if (!Number.isSafeInteger(teamBudget) || teamBudget < 1000000 || teamBudget > 200000000)
+            throw new Error('Starting budget must be between 1M and 200M.');
+          await callJson('/api/admin/website-testing/settings', {
+            method: 'POST',
+            body: JSON.stringify({
+              showTeams: showTeams.checked,
+              enableBuying: enableBuying.checked,
+              draftActive: settings.draftActive,
+              teamCount: Number(teamCount.value),
+              teamBudget: Number(budget.value),
+              firstCaptain: firstCaptain.value,
+            }),
+          });
+          await loadState();
+        } catch (error) {
+          showError(error);
+        }
+      };
+      accountSelect.addEventListener('change', () => {
+        if (!accountSelect.value) return;
+        const selected = accountSelect.selectedOptions[0];
+        if (!selected || !selected.dataset.actorId || selected.dataset.actorId === actor) return;
+        sessionStorage.setItem('mhlSandboxControlsOpen', '1');
+        const next = new URL(location.href);
+        next.searchParams.set('actor', selected.dataset.actorId);
+        location.assign(next.href);
+      });
+      teamCount.addEventListener('change', saveSettings);
+      budget.addEventListener('change', saveSettings);
+      firstCaptain.addEventListener('change', saveSettings);
+      showTeams.addEventListener('change', saveSettings);
+      enableBuying.addEventListener('change', saveSettings);
+      draftButton.addEventListener('click', async () => {
+        if (!settings) return;
+        settings.draftActive = !settings.draftActive;
+        await saveSettings();
+      });
+      resetButton.addEventListener('click', async () => {
+        if (!window.confirm('Reset the isolated sandbox accounts, picks, teams, and requests?')) return;
+        resetButton.disabled = true;
+        try {
+          const result = await callJson('/api/sandbox/reset', { method: 'POST', body: '{}' });
+          const next = new URL(location.href);
+          next.searchParams.set('sandbox', result.token);
+          next.searchParams.set('actor', result.accounts.captains[0].id);
+          sessionStorage.setItem('mhlSandboxControlsOpen', '1');
+          location.assign(next.href);
+        } catch (error) {
+          resetButton.disabled = false;
+          showError(error);
+        }
+      });
+      const setPanelOpen = open => {
+        panel.hidden = !open;
+        sessionStorage.setItem('mhlSandboxControlsOpen', open ? '1' : '0');
+        if (open) {
+          loadState();
+          if (!refreshTimer) refreshTimer = window.setInterval(refreshRequests, 5000);
+          accountSelect.focus();
+        } else if (refreshTimer) {
+          window.clearInterval(refreshTimer);
+          refreshTimer = 0;
+        }
+      };
+      togglePanelHandler = event => {
+        if (!event.ctrlKey || !event.shiftKey || event.code !== 'KeyS') return;
+        event.preventDefault();
+        setPanelOpen(panel.hidden);
+      };
+      document.addEventListener('keydown', togglePanelHandler);
+      close.addEventListener('click', () => setPanelOpen(false));
+      setPreviewAspect(aspect.value);
+      if (!panel.hidden) setPanelOpen(true);
+    };
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', installSandboxControls, { once: true });
+    else installSandboxControls();
+  }
   parent.postMessage({ type: 'sandbox-ready' }, location.origin);
 })();`;
 const sendSandboxHtml = (res, code, body, extra = {}) => {
@@ -3720,11 +4074,20 @@ const handleRequest = async (req, res) => {
       if (previousToken) sandboxSessions.delete(previousToken);
       return send(res, 200, createSandboxSession());
     }
+    if (p === '/api/sandbox/reset' && req.method === 'POST') {
+      const sandbox = currentSandbox();
+      if (!sandbox) return send(res, 401, { error: 'A sandbox session is required.' });
+      sandboxSessions.delete(sandbox.token);
+      return send(res, 200, createSandboxSession());
+    }
     if (p === '/api/admin/website-testing/state' && req.method === 'GET') {
-      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
       const sandbox = currentSandbox();
       if (!sandbox) return send(res, 400, { error: 'A sandbox session is required.' });
       const data = readData();
+      const draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
+      const firstTeam = data.season2Teams.find(team => team.id === draft.order[0]);
+      const firstCaptain = sandbox.accounts.captains.find(account =>
+        firstTeam && firstTeam.captainSignupId === account.id);
       const pendingRequests = (data.leagueTransferRequests || [])
         .filter(request => request.type === 'buy' && request.status === 'pending_admin')
         .map(request => ({
@@ -3733,10 +4096,20 @@ const handleRequest = async (req, res) => {
           teamName: data.season2Teams.find(team => team.id === request.fromTeamId)?.name || 'Unknown team',
           value: request.price,
         }));
-      return send(res, 200, { pendingRequests });
+      return send(res, 200, {
+        pendingRequests,
+        captains: sandbox.accounts.captains.map(({ key, id, name }) => ({ key, id, name })),
+        settings: {
+          showTeams: draft.showTeams,
+          enableBuying: draft.enableBuying,
+          draftActive: draft.active,
+          teamCount: data.season2Teams.length,
+          teamBudget: data.site.teamCap,
+          firstCaptain: firstCaptain ? firstCaptain.key : 'captain-1',
+        },
+      });
     }
     if (p === '/api/admin/website-testing/settings' && req.method === 'POST') {
-      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
       const sandbox = currentSandbox();
       if (!sandbox) return send(res, 400, { error: 'A sandbox session is required.' });
       let body;
@@ -5287,7 +5660,8 @@ const handleRequest = async (req, res) => {
       });
     }
     if (p === '/api/admin/league-requests/respond' && req.method === 'POST') {
-      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
+      if (!isAdmin(req) && !currentSandbox())
+        return send(res, 401, { error: 'Admin sign-in or a sandbox session is required.' });
       const data = readData();
       normalizeTransferRequests(data);
       const body = JSON.parse(await readBody(req, 2_000) || '{}');
