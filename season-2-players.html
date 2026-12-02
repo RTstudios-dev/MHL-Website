@@ -310,7 +310,11 @@
     });
     const byName = (a, b) => a.name.localeCompare(b.name) || a.discord.localeCompare(b.discord);
     const captainRank = { Yes: 0, Maybe: 1, No: 2 };
-    const valueOf = player => Math.max(Number(player.skaterValue ?? player.value) || 0, Number(player.goalieValue ?? player.value) || 0);
+    const valueOf = player => signupFilter === 'goalie'
+      ? Number(player.goalieValue ?? player.value) || 0
+      : signupFilter === 'skater'
+        ? Number(player.skaterValue ?? player.value) || 0
+        : Math.max(Number(player.skaterValue ?? player.value) || 0, Number(player.goalieValue ?? player.value) || 0);
     const sorters = {
       captains: (a, b) => captainRank[a.captain] - captainRank[b.captain] || byName(a, b),
       'hours-desc': (a, b) => b.hours - a.hours || byName(a, b),
