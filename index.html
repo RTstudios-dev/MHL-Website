@@ -153,7 +153,10 @@
   const { esc } = MHL;
   $('fTeams').textContent = D.teams.length;
   $('fActivePlayers').textContent = D.activePlayerCount;
-  $('fGoals').textContent = tb.goals;
+  $('fGoals').textContent = (D.signups || []).reduce((total, signup) => {
+    const stats = seasonTwoActive ? signup.season2TrackedStats : signup.trackedStats;
+    return total + (Number(stats && stats.goals) || 0);
+  }, 0);
 
   // latest results, newest first
   const done = activeData.matches.filter(m => MHL.played(m, activeData)).sort(MHL.byDate).reverse().slice(0, 12);
@@ -293,14 +296,15 @@
       : '<span>No team assigned</span>';
     const profilePoints = Number.isSafeInteger(signup.points) ? signup.points : 0;
     const donationTotal = Number(player.trackedStats && player.trackedStats.donations) || 0;
-    $('homePlayerDetailStats').innerHTML = [
+    const statPanels = [
       statPanel('Pug game stats', trackedStatItems(player.trackedStats || {}, profilePoints)),
       statPanel('Season 2 game stats', trackedStatItems(player.season2TrackedStats || {})),
-      statPanel('Supporter stats', [[
+    ];
+    if (D.donationsStatEnabled) statPanels.push(statPanel('Supporter stats', [[
         'Donations',
         new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(donationTotal),
-      ]]),
-    ].join('');
+      ]]));
+    $('homePlayerDetailStats').innerHTML = statPanels.join('');
 
     const bannerCanvas = $('homePlayerBannerCanvas');
     const bannerFallback = $('homePlayerBannerFallback');
