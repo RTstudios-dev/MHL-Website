@@ -78,6 +78,18 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .draft-order-item select{min-width:0}
 .draft-order-number{font-family:var(--disp);font-size:20px;color:var(--gold);text-align:center}
 .team-list{display:grid;gap:12px}
+.website-test-layout{display:grid;gap:16px}
+.website-test-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
+.website-test-controls .btn{width:100%}
+.website-test-switches{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.website-test-switches label{display:flex;align-items:center;gap:8px;font-weight:600}
+.website-test-switches input{width:20px;min-height:20px}
+.website-test-frame-shell{margin:0 auto;width:min(100%,1387px);aspect-ratio:16/9;background:#101b23;border:1px solid var(--line);overflow:hidden}
+.website-test-frame-shell iframe{display:block;width:100%;height:100%;border:0}
+.website-test-requests{display:grid;gap:8px}
+.website-test-request{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);background:var(--ice)}
+.website-test-request-actions{display:flex;gap:8px;flex-shrink:0}
+@media(max-width:700px){.website-test-request{align-items:flex-start;flex-direction:column}.website-test-request-actions{width:100%}.website-test-request-actions .btn{flex:1}}
 .team-draft-settings{display:grid;grid-template-columns:minmax(200px,1fr) minmax(200px,1fr);gap:12px;align-items:end}
 .point-requirements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .team-budget{display:grid;gap:4px;font-size:14px;color:var(--muted)}
@@ -299,6 +311,19 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 const MHLA = (() => {
   const root = document.getElementById('root');
   let D = null, dirty = false, tab = 'teams', teamSeason = 'season2', matchSeason = 'season2', trackedMatchSeason = 'pug', acceptingTrackedMatchId = '', trackedMatchError = '', resolvingReportId = '', reportsError = '', mhlProAuthNotice = '', playerFilter = '', playerSearch = '', signupSort = 'value-desc', signupSearch = '', trackedStatsEdits = {}, season2TrackedStatsEdits = {}, trackedGameStatsEdits = {}, playerStatField = 'season2:goals', statsImportReports = null, statsImportMessage = '', bannerImportMessage = '';
+  let websiteTestAspect = '16/9';
+  let websiteTestState = null;
+  let websiteTestSession = null, websiteTestStarting = false, websiteTestError = '', websiteTestTimer = 0;
+  let websiteTestAccounts = { captains: [] };
+  const websiteTestSettings = {
+    showTeams: true,
+    enableBuying: true,
+    draftActive: false,
+    teamCount: 6,
+    teamBudget: 65000000,
+    firstCaptain: 'captain-1',
+    actor: { role: 'captain', id: 'captain-1' },
+  };
   let seasonDefaultsInitialized = false;
   const setActiveSeasonDefaults = value => {
     const activeSeason = value === 'season2' ? 'season2' : 'season1';
@@ -455,6 +480,131 @@ const MHLA = (() => {
     }
     for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
     return el;
+  }
+  function websiteTestActorId() {
+    return (websiteTestAccounts.captains.find(account =>
+      account.key === websiteTestSettings.actor.id) || {}).id || '';
+  }
+  function websiteTestPlayerUrl() {
+    return `/season-2-players?sandbox=${encodeURIComponent(websiteTestSession.token)}&actor=${encodeURIComponent(websiteTestActorId())}`;
+  }
+  async function websiteTestRequest(path, options = {}) {
+    if (!websiteTestSession) throw new Error('The sandbox session is not ready.');
+    const headers = new Headers(options.headers || {});
+    headers.set('X-MHL-Sandbox-Token', websiteTestSession.token);
+    if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    const response = await fetch(path, { ...options, headers });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'The sandbox request failed.');
+    return result;
+  }
+  function showWebsiteTestError(error) {
+    websiteTestError = error && error.message ? error.message : String(error);
+    const target = document.getElementById('websiteTestError');
+    if (target) target.textContent = websiteTestError;
+  }
+  async function refreshWebsiteTestRequests() {
+    if (!websiteTestSession) return;
+    websiteTestState = await websiteTestRequest('/api/admin/website-testing/state', { cache: 'no-store' });
+    renderWebsiteTestRequests();
+  }
+  async function saveWebsiteTestSettings() {
+    await websiteTestRequest('/api/admin/website-testing/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        showTeams: websiteTestSettings.showTeams,
+        enableBuying: websiteTestSettings.enableBuying,
+        draftActive: websiteTestSettings.draftActive,
+        teamCount: websiteTestSettings.teamCount,
+        teamBudget: websiteTestSettings.teamBudget,
+        firstCaptain: websiteTestSettings.firstCaptain,
+      }),
+    });
+    websiteTestError = '';
+    const target = document.getElementById('websiteTestError');
+    if (target) target.textContent = '';
+    await refreshWebsiteTestRequests();
+  }
+  async function startWebsiteTestSession(replaceToken = '') {
+    if (websiteTestStarting) return;
+    websiteTestStarting = true;
+    let started = false;
+    try {
+      const response = await fetch('/api/admin/website-testing/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ replaceToken }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not start the sandbox.');
+      websiteTestSession = { token: result.token };
+      websiteTestAccounts = result.accounts;
+      websiteTestSettings.showTeams = result.settings.showTeams;
+      websiteTestSettings.enableBuying = result.settings.enableBuying;
+      websiteTestSettings.draftActive = result.settings.draftActive;
+      websiteTestSettings.teamCount = result.settings.teamCount;
+      websiteTestSettings.teamBudget = result.settings.teamBudget;
+      websiteTestSettings.firstCaptain = result.settings.firstCaptain;
+      websiteTestSettings.actor = { role: 'captain', id: 'captain-1' };
+      started = true;
+      await saveWebsiteTestSettings();
+      websiteTestError = '';
+    } catch (error) {
+      showWebsiteTestError(error);
+    } finally {
+      websiteTestStarting = false;
+      if (started && tab === 'websiteTesting') draw();
+    }
+  }
+  function sendWebsiteTestMessage(message) {
+    const frame = document.getElementById('websiteTestFrame');
+    if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, location.origin);
+  }
+  function renderWebsiteTestRequests() {
+    const target = document.getElementById('websiteTestRequests');
+    if (!target) return;
+    const requests = Array.isArray(websiteTestState && websiteTestState.pendingRequests)
+      ? websiteTestState.pendingRequests : [];
+    target.replaceChildren(...(requests.length ? requests.map(request => h('div', { class: 'website-test-request' },
+      h('span', {}, `${request.playerName} · ${request.teamName} · ${(request.value / 1000000).toFixed(1)}M`),
+      h('div', { class: 'website-test-request-actions' },
+        h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+          try {
+            await websiteTestRequest('/api/admin/league-requests/respond', {
+              method: 'POST',
+              body: JSON.stringify({ requestId: request.id, action: 'accept' }),
+            });
+            await refreshWebsiteTestRequests();
+          } catch (error) { showWebsiteTestError(error); }
+        } }, 'Approve'),
+        h('button', { class: 'btn sm del', type: 'button', onclick: async () => {
+          try {
+            await websiteTestRequest('/api/admin/league-requests/respond', {
+              method: 'POST',
+              body: JSON.stringify({ requestId: request.id, action: 'reject' }),
+            });
+            await refreshWebsiteTestRequests();
+          } catch (error) { showWebsiteTestError(error); }
+        } }, 'Deny'))))
+      : [h('p', { class: 'help', style: 'margin:0' }, 'No pending sandbox requests.')]));
+  }
+  window.addEventListener('message', event => {
+    const frame = document.getElementById('websiteTestFrame');
+    if (event.origin !== location.origin || !frame || event.source !== frame.contentWindow) return;
+    if (event.data && event.data.type === 'sandbox-ready')
+      refreshWebsiteTestRequests().catch(showWebsiteTestError);
+  });
+  if (!websiteTestTimer) websiteTestTimer = window.setInterval(() => {
+    if (tab === 'websiteTesting' && websiteTestSession)
+      refreshWebsiteTestRequests().catch(showWebsiteTestError);
+  }, 3000);
+  function setWebsiteTestAspect(value) {
+    websiteTestAspect = value;
+    const shell = document.getElementById('websiteTestFrameShell');
+    if (!shell) return;
+    const [width, height] = value.split('/').map(Number);
+    shell.style.aspectRatio = `${width} / ${height}`;
+    shell.style.width = `min(100%, ${Math.round(780 * width / height)}px)`;
   }
   const field = (label, input, help) => h('label', { class: 'f' }, h('span', {}, label), input, help ? h('small', {}, help) : null);
   function playerMultiSelect(selectedIds, label, onChange) {
@@ -1163,8 +1313,142 @@ const MHLA = (() => {
     ];
   }
 
+  function websiteTesting() {
+    const save = () => saveWebsiteTestSettings().catch(showWebsiteTestError);
+    const switchCaptain = id => {
+      websiteTestSettings.actor = { role: 'captain', id };
+      sendWebsiteTestMessage({ type: 'sandbox-actor', actor: websiteTestActorId() });
+      const fullView = document.getElementById('websiteTestFullView');
+      if (fullView) fullView.href = websiteTestPlayerUrl();
+    };
+    const aspect = h('select', {
+      value: websiteTestAspect,
+      'aria-label': 'Preview aspect ratio',
+      onchange: event => setWebsiteTestAspect(event.target.value),
+    },
+      h('option', { value: '16/9', selected: websiteTestAspect === '16/9' }, 'Standard PC · 16:9'),
+      h('option', { value: '4/3', selected: websiteTestAspect === '4/3' }, 'Classic · 4:3'),
+      h('option', { value: '1/1', selected: websiteTestAspect === '1/1' }, 'Square · 1:1'),
+      h('option', { value: '9/16', selected: websiteTestAspect === '9/16' }, 'Mobile · 9:16'));
+    const captain = h('select', {
+      value: websiteTestSettings.actor.id,
+      'aria-label': 'Active sandbox captain account',
+      onchange: event => {
+        switchCaptain(event.target.value);
+      },
+    }, Array.from({ length: 6 }, (_, index) =>
+      h('option', {
+        value: `captain-${index + 1}`,
+        selected: websiteTestSettings.actor.role === 'captain' && websiteTestSettings.actor.id === `captain-${index + 1}`,
+      }, `Sandbox Captain ${index + 1}`)));
+    const teamCount = h('select', {
+      value: String(websiteTestSettings.teamCount),
+      'aria-label': 'Sandbox team count',
+      onchange: event => {
+        websiteTestSettings.teamCount = Number(event.target.value);
+        save();
+      },
+    }, h('option', { value: '6', selected: websiteTestSettings.teamCount === 6 }, '6 teams'),
+      h('option', { value: '12', selected: websiteTestSettings.teamCount === 12 }, '12 teams'));
+    const budget = h('input', {
+      type: 'number', min: 1000000, max: 200000000, step: 1000000,
+      value: websiteTestSettings.teamBudget,
+      'aria-label': 'Sandbox starting team budget',
+      onchange: event => {
+        const value = Number(event.target.value);
+        if (!Number.isSafeInteger(value) || value < 1000000 || value > 200000000) {
+          event.target.value = websiteTestSettings.teamBudget;
+          return;
+        }
+        websiteTestSettings.teamBudget = value;
+        save();
+      },
+    });
+    const firstCaptain = h('select', {
+      value: websiteTestSettings.firstCaptain,
+      'aria-label': 'First eligible captain',
+      onchange: event => {
+        websiteTestSettings.firstCaptain = event.target.value;
+        save();
+      },
+    }, Array.from({ length: 6 }, (_, index) =>
+      h('option', {
+        value: `captain-${index + 1}`,
+        selected: websiteTestSettings.firstCaptain === `captain-${index + 1}`,
+      }, `Sandbox Captain ${index + 1}`)));
+    const draftButton = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      onclick: event => {
+        websiteTestSettings.draftActive = !websiteTestSettings.draftActive;
+        event.currentTarget.textContent = websiteTestSettings.draftActive ? 'Stop draft' : 'Start draft';
+        save();
+      },
+    }, websiteTestSettings.draftActive ? 'Stop draft' : 'Start draft');
+    const resetButton = h('button', {
+      class: 'btn del sm',
+      type: 'button',
+      onclick: async () => {
+        if (!confirm('Reset the isolated sandbox accounts, picks, teams, and requests?')) return;
+        await startWebsiteTestSession(websiteTestSession ? websiteTestSession.token : '');
+      },
+    }, 'Reset sandbox');
+    const frame = h('iframe', {
+      id: 'websiteTestFrame',
+      title: 'Player-facing website sandbox preview',
+      src: websiteTestSession ? websiteTestPlayerUrl() : 'about:blank',
+      onload: () => refreshWebsiteTestRequests().catch(showWebsiteTestError),
+    });
+    const shell = h('div', { id: 'websiteTestFrameShell', class: 'website-test-frame-shell' }, frame);
+    const fullView = websiteTestSession ? h('a', {
+      id: 'websiteTestFullView',
+      class: 'btn sm',
+      href: websiteTestPlayerUrl(),
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    }, 'Open sandbox full view') : null;
+    if (!websiteTestSession && !websiteTestStarting)
+      window.setTimeout(() => startWebsiteTestSession(), 0);
+    return [
+      head('Website Testing View'),
+      h('p', { class: 'help' }, 'This is the actual player-facing website running against an isolated, temporary copy of its data. Drafts, requests, settings, and uploads stay in this sandbox; external Steam sign-in and payments are disabled. The sandbox is discarded when reset or when its session expires.'),
+      h('section', { class: 'ed website-test-layout' },
+        h('div', { class: 'website-test-controls' },
+          field('Preview size', aspect),
+          field('Captain account (6 sandbox accounts)', captain),
+          field('Teams in sandbox', teamCount),
+          field('Starting budget per team', budget),
+          field('First eligible captain', firstCaptain)),
+        h('div', { class: 'website-test-switches' },
+          h('label', {}, h('input', {
+            type: 'checkbox',
+            checked: websiteTestSettings.showTeams,
+            onchange: event => {
+              websiteTestSettings.showTeams = event.target.checked;
+              save();
+            },
+          }), 'Show Season 2 Teams'),
+          h('label', {}, h('input', {
+            type: 'checkbox',
+            checked: websiteTestSettings.enableBuying,
+            onchange: event => {
+              websiteTestSettings.enableBuying = event.target.checked;
+              save();
+            },
+          }), 'Enable buying')),
+        h('div', { class: 'acts', style: 'justify-content:flex-start' }, draftButton, resetButton, fullView)),
+      h('p', { id: 'websiteTestError', class: 'note', role: 'status', style: 'color:var(--red);margin:10px 0' }, websiteTestError),
+      shell,
+      h('section', { class: 'ed', style: 'margin-top:16px' },
+        h('h3', {}, 'Sandbox League Requests'),
+        h('p', { class: 'help', style: 'margin:0' }, 'Approve or deny buy requests raised by sandbox captains.'),
+        h('div', { id: 'websiteTestRequests', class: 'website-test-requests' },
+          h('p', { class: 'help', style: 'margin:0' }, 'No pending sandbox requests.'))),
+    ];
+  }
+
   // frame
-  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['reports', 'Reports'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['mhlPro', 'MHL Pro'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings']];
+  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['reports', 'Reports'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['mhlPro', 'MHL Pro'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings'], ['websiteTesting', 'Website Testing View']];
   function draw() {
     const y = scrollY;
     const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Sections' },
@@ -1186,12 +1470,16 @@ const MHLA = (() => {
           if (dirty && !confirm('You have unsaved changes. Log out anyway?')) return;
           dirty = false; await fetch('/api/logout', { method: 'POST' }); login();
         } }, 'Log out'))));
-    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, reports, players, season1, signups, mhlPro, leagueRequests, badges, news, rules, logs, settings })[tab]());
+    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, reports, players, season1, signups, mhlPro, leagueRequests, badges, news, rules, logs, settings, websiteTesting })[tab]());
     document.body.classList.toggle('season2-theme',
       (tab === 'teams' && teamSeason === 'season2') ||
       (tab === 'schedule' && matchSeason === 'season2') ||
       (tab === 'matches' && trackedMatchSeason === 'season2') || tab === 'signups');
     root.replaceChildren(bar, panel);
+    if (tab === 'websiteTesting') {
+      setWebsiteTestAspect(websiteTestAspect);
+      renderWebsiteTestRequests();
+    }
     scrollTo(0, y);
   }
   const head = (title, ...right) => h('div', { class: 'ph2' }, h('h2', {}, title), right.length ? h('div', { class: 'acts' }, right) : null);

@@ -15,6 +15,7 @@
 //   NODE_ENV=production  won't start without a password
 //   TRUST_PROXY=1        set when behind a proxy so the login lockout sees the real ip
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 
 const PORT = process.env.PORT || 3000;
 const DIR = __dirname;
@@ -84,8 +85,25 @@ const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif
 const UPLOAD_RE = /^\/uploads\/[a-f0-9]{16}\.(png|jpg|webp|gif)$/;
 const BADGE_UPLOAD_RE = /^\/uploads\/[a-f0-9]{16}\.png$/;
 const uploadFile = urlPath => path.join(DATA_DIR, urlPath);
-const uploadExists = urlPath => fs.existsSync(uploadFile(urlPath));
-const storeUpload = (name, buffer) => fs.writeFileSync(path.join(UPLOAD_DIR, name), buffer);
+const sandboxUpload = urlPath => {
+  const sandbox = currentSandbox();
+  return sandbox && sandbox.uploads.get(urlPath);
+};
+const uploadExists = urlPath => !!sandboxUpload(urlPath) || fs.existsSync(uploadFile(urlPath));
+const storeUpload = (name, buffer) => {
+  const sandbox = currentSandbox();
+  if (!sandbox) {
+    fs.writeFileSync(path.join(UPLOAD_DIR, name), buffer);
+    return;
+  }
+  const totalBytes = [...sandbox.uploads.values()].reduce((sum, item) => sum + item.length, 0);
+  if (sandbox.uploads.size >= 50 || totalBytes + buffer.length > 25_000_000) {
+    const error = new Error('Sandbox upload storage is full. Reset the sandbox to continue.');
+    error.statusCode = 413;
+    throw error;
+  }
+  sandbox.uploads.set('/uploads/' + name, buffer);
+};
 // check the actual bytes, content-type can't be trusted
 const sniff = b => {
   if (b.length > 12 && b.slice(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return 'png';
@@ -151,7 +169,9 @@ const hasValidBadgePng = image => {
 };
 const isBadgePng = filePath => {
   try {
-    return hasValidBadgePng(fs.readFileSync(filePath));
+    const stored = sandboxUpload('/uploads/' + path.basename(filePath));
+    const image = stored || fs.readFileSync(filePath);
+    return hasValidBadgePng(image);
   } catch {
     return false;
   }
@@ -233,6 +253,9 @@ const STATIC = {
 
 const sessions = new Map(); // token -> expiry
 const SESSION_MS = 12 * 3600 * 1000;
+const sandboxContext = new AsyncLocalStorage();
+const sandboxSessions = new Map();
+const SANDBOX_SESSION_MS = 4 * 60 * 60 * 1000;
 const mhlProAdminSessions = new Map(); // token -> { adminToken, expires }
 const mhlProAdminPasswordProofs = new Map(); // adminToken -> expiry
 const steamStates = new Map(); // state -> { returnTo, realm, expires }
@@ -246,6 +269,8 @@ const publicLimits = new Map(); // key -> {n, until}
 setInterval(() => {
   const now = Date.now();
   for (const [t, exp] of sessions) if (exp < now) sessions.delete(t);
+  for (const [token, sandbox] of sandboxSessions)
+    if (sandbox.expiresAt < now) sandboxSessions.delete(token);
   for (const [t, entry] of mhlProAdminSessions) if (entry.expires < now) mhlProAdminSessions.delete(t);
   for (const [t, proof] of mhlProAdminPasswordProofs)
     if (proof.expires < now) mhlProAdminPasswordProofs.delete(t);
@@ -265,7 +290,8 @@ const clientIp = req => {
   return req.socket.remoteAddress;
 };
 const publicLimitKey = (name, req) => {
-  return `${name}:${clientIp(req)}`;
+  const sandbox = currentSandbox();
+  return `${sandbox ? `sandbox:${sandbox.token}:` : ''}${name}:${clientIp(req)}`;
 };
 const allowPublic = (key, max, windowMs) => {
   const now = Date.now();
@@ -283,6 +309,7 @@ const getCookie = (req, name) => {
   const m = (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='));
   return m ? m.slice(name.length + 1) : null;
 };
+const currentSandbox = () => sandboxContext.getStore() || null;
 const playerSessionFile = token => path.join(
   PLAYER_SESSION_DIR,
   crypto.createHash('sha256').update(token).digest('hex') + '.json',
@@ -333,6 +360,7 @@ const savePlayerSession = (token, session) => {
   fs.writeFileSync(playerSessionFile(token), JSON.stringify(session), { flag: 'wx', mode: 0o600 });
 };
 const isAdmin = req => {
+  if (currentSandbox() && req.headers['x-mhl-sandbox-actor']) return false;
   const t = getCookie(req, 'mhl_session');
   const exp = t && sessions.get(t);
   if (!exp) return false;
@@ -352,6 +380,20 @@ const mhlProAdminSession = req => {
   return session;
 };
 const playerSession = req => {
+  const sandbox = currentSandbox();
+  if (sandbox) {
+    const actorId = String(req.headers['x-mhl-sandbox-actor'] || '');
+    const account = sandbox.accountsById.get(actorId);
+    if (!account) return null;
+    const signup = sandbox.data.signups.find(item => item.id === actorId);
+    if (!signup) return null;
+    return {
+      steamId: signup.steamId,
+      profileUrl: signup.steam,
+      lookupFailed: false,
+      expires: sandbox.expiresAt,
+    };
+  }
   const token = getCookie(req, 'mhl_player');
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const file = playerSessionFile(token);
@@ -405,6 +447,84 @@ const CSP = [
   "form-action 'self'",
   "object-src 'none'",
 ].join('; ');
+const SANDBOX_RUNTIME = String.raw`(() => {
+  const query = new URLSearchParams(location.search);
+  const token = query.get('sandbox') || '';
+  let actor = query.get('actor') || '';
+  if (!token) return;
+  const addContext = value => {
+    const url = new URL(value, location.href);
+    if (url.origin !== location.origin) return value;
+    url.searchParams.set('sandbox', token);
+    if (actor) url.searchParams.set('actor', actor);
+    return url.href;
+  };
+  const imageSource = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  Object.defineProperty(HTMLImageElement.prototype, 'src', {
+    configurable: imageSource.configurable,
+    enumerable: imageSource.enumerable,
+    get: imageSource.get,
+    set(value) { imageSource.set.call(this, addContext(value)); },
+  });
+  const patchLinks = root => {
+    const selector = 'a[href],form[action],img[src]';
+    if (root.matches && root.matches(selector)) {
+      const attr = root.matches('form[action]') ? 'action' : root.matches('img[src]') ? 'src' : 'href';
+      root.setAttribute(attr, addContext(root.getAttribute(attr)));
+    }
+    if (root.querySelectorAll) root.querySelectorAll(selector).forEach(node => {
+      const attr = node.matches('form[action]') ? 'action' : node.matches('img[src]') ? 'src' : 'href';
+      node.setAttribute(attr, addContext(node.getAttribute(attr)));
+    });
+  };
+  patchLinks(document);
+  new MutationObserver(records => records.forEach(record =>
+    record.addedNodes.forEach(node => { if (node.nodeType === 1) patchLinks(node); })))
+    .observe(document.documentElement, { childList: true, subtree: true });
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const requestUrl = input instanceof Request ? input.url : input;
+    const url = new URL(requestUrl, location.href);
+    if (url.origin !== location.origin) return originalFetch(input, init);
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    headers.set('X-MHL-Sandbox-Token', token);
+    if (actor) headers.set('X-MHL-Sandbox-Actor', actor);
+    return originalFetch(input, { ...init, headers });
+  };
+  const originalOpen = window.open.bind(window);
+  window.open = (url, ...args) => originalOpen(
+    url && new URL(url, location.href).origin === location.origin ? addContext(url) : url, ...args);
+  const originalPushState = history.pushState.bind(history);
+  const originalReplaceState = history.replaceState.bind(history);
+  history.pushState = (state, unused, url) =>
+    originalPushState(state, unused, url == null ? url : addContext(url));
+  history.replaceState = (state, unused, url) =>
+    originalReplaceState(state, unused, url == null ? url : addContext(url));
+  window.MHLSandboxUrl = addContext;
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || event.source !== parent ||
+        !event.data || event.data.type !== 'sandbox-actor') return;
+    actor = String(event.data.actor || '');
+    const next = new URL(location.href);
+    if (actor) next.searchParams.set('actor', actor);
+    else next.searchParams.delete('actor');
+    location.assign(next.href);
+  });
+  parent.postMessage({ type: 'sandbox-ready' }, location.origin);
+})();`;
+const sendSandboxHtml = (res, code, body, extra = {}) => {
+  const sandbox = currentSandbox();
+  const runtimeUrl = `/sandbox-runtime.js?sandbox=${encodeURIComponent(sandbox.token)}`;
+  const runtimeTag = `<script src="${runtimeUrl}"></script>`;
+  const html = String(body).includes('sandbox-runtime.js')
+    ? String(body)
+    : String(body).replace(/<head([^>]*)>/i, match => match + runtimeTag);
+  return send(res, code, html, HTML, {
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Content-Security-Policy': CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+    ...extra,
+  });
+};
 const send = (res, code, body, type = 'application/json', extra = {}) => {
   res.writeHead(code, {
     'Content-Type': type, 'Cache-Control': 'no-store',
@@ -2385,12 +2505,21 @@ function teamPageHtml(req, team, season = 'season1') {
     .replace('</head>', () => extra + '</head>');
 }
 
+const cloneSandboxData = data => JSON.parse(JSON.stringify(data));
 const writeData = d => {
+  const sandbox = currentSandbox();
+  if (sandbox) {
+    sandbox.data = cloneSandboxData(d);
+    return;
+  }
   fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(d, null, 2));
   fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
 };
 const readData = () => {
-  const stored = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  const sandbox = currentSandbox();
+  const stored = sandbox
+    ? cloneSandboxData(sandbox.data)
+    : JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   const data = { ...EMPTY, ...stored };
   data.mhlPro = normalizeMhlPro(stored.mhlPro);
   let changed = false;
@@ -2410,6 +2539,98 @@ const readData = () => {
   }
   if (changed) writeData(data);
   return data;
+};
+const createSandboxSession = () => {
+  const token = crypto.randomBytes(32).toString('hex');
+  const sandbox = {
+    token,
+    expiresAt: Date.now() + SANDBOX_SESSION_MS,
+    data: JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')),
+    accounts: { captains: [] },
+    accountsById: new Map(),
+    uploads: new Map(),
+  };
+  const data = sandboxContext.run(sandbox, () => readData());
+  data.signups = Array.isArray(data.signups) ? data.signups : [];
+  data.season2Teams = Array.isArray(data.season2Teams) ? data.season2Teams : [];
+  data.site = { ...EMPTY.site, ...(data.site || {}) };
+  data.site.teamCap = Math.max(1000000, Math.min(200000000, Number(data.site.teamCap) || 65000000));
+  while (data.season2Teams.length < 6) {
+    const number = data.season2Teams.length + 1;
+    data.season2Teams.push({
+      id: `sandbox-team-${number}-${token.slice(0, 6)}`,
+      name: `Sandbox Team ${number}`,
+      short: `S${number}`,
+      color: ['#347c70', '#47659d', '#a34d78', '#53853d', '#626a84', '#ad683a'][number - 1],
+      logo: '',
+      photo: '',
+      captainSignupId: '',
+      slug: `sandbox-team-${number}-${token.slice(0, 6)}`,
+    });
+  }
+  data.season2Teams.forEach(team => { team.captainSignupId = ''; });
+  const usedSteamIds = new Set(data.signups.map(signup => signupSteamId(signup)).filter(Boolean));
+  let nextSteamId = 76561199900000000n;
+  const makeSignup = (id, name, captain, value) => {
+    while (usedSteamIds.has(String(nextSteamId))) nextSteamId++;
+    const steamId = String(nextSteamId++);
+    usedSteamIds.add(steamId);
+    const signupId = `sandbox-${token.slice(0, 8)}-${id}`;
+    return {
+      id: signupId,
+      discord: name,
+      steam: `https://steamcommunity.com/profiles/${steamId}`,
+      steamId,
+      name,
+      hours: 500,
+      position: 'Flexible',
+      captain: captain ? 'Yes' : 'No',
+      europeanLeagueAcknowledgement: true,
+      team: '',
+      photo: '',
+      cardArtwork: '',
+      skaterValue: value,
+      goalieValue: value,
+      bannerConfig: sanitizeBannerConfig({ poseId: data.bannerDefaults.poseId }),
+    };
+  };
+  for (let index = 0; index < 6; index++) {
+    const name = `Sandbox Captain ${index + 1}`;
+    const signup = makeSignup(`captain-${index + 1}`, name, true, 0);
+    const team = data.season2Teams[index];
+    signup.team = team.id;
+    team.captainSignupId = signup.id;
+    data.signups.push(signup);
+    const account = { key: `captain-${index + 1}`, id: signup.id, name, role: 'captain', teamId: team.id };
+    sandbox.accounts.captains.push(account);
+    sandbox.accountsById.set(signup.id, account);
+  }
+  normalizeTeamSlugs(data.season2Teams);
+  const previousDraft = normalizeDraft(data.draft, data.season2Teams, data.signups);
+  const order = previousDraft.order.filter(teamId =>
+    teamId && data.season2Teams.some(team => team.id === teamId));
+  for (const team of data.season2Teams)
+    if (!order.includes(team.id)) order.push(team.id);
+  data.draft = { ...previousDraft, order, manualOrder: true };
+  syncSignupPlayers(data);
+  sandboxContext.run(sandbox, () => writeData(data));
+  sandboxSessions.set(token, sandbox);
+  while (sandboxSessions.size > 20)
+    sandboxSessions.delete(sandboxSessions.keys().next().value);
+  return {
+    token,
+    accounts: sandbox.accounts,
+    settings: {
+      showTeams: data.draft.showTeams,
+      enableBuying: data.draft.enableBuying,
+      draftActive: data.draft.active,
+      teamCount: data.season2Teams.length > 6 ? 12 : 6,
+      teamBudget: data.site.teamCap,
+      firstCaptain: sandbox.accounts.captains.find(account =>
+        data.season2Teams.find(team => team.id === data.draft.order[data.draft.nextIndex])?.captainSignupId === account.id
+      )?.key || sandbox.accounts.captains[0].key,
+    },
+  };
 };
 const stripeObjectId = value =>
   typeof value === 'string' ? value : value && typeof value.id === 'string' ? value.id : '';
@@ -3489,6 +3710,101 @@ const handleRequest = async (req, res) => {
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   try {
     if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
+    if (p === '/api/admin/website-testing/session' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
+      let body = {};
+      try { body = JSON.parse(await readBody(req, 2_000) || '{}'); } catch {
+        return send(res, 400, { error: 'The sandbox request is invalid.' });
+      }
+      const previousToken = str(body.replaceToken, 64);
+      if (previousToken) sandboxSessions.delete(previousToken);
+      return send(res, 200, createSandboxSession());
+    }
+    if (p === '/api/admin/website-testing/state' && req.method === 'GET') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
+      const sandbox = currentSandbox();
+      if (!sandbox) return send(res, 400, { error: 'A sandbox session is required.' });
+      const data = readData();
+      const pendingRequests = (data.leagueTransferRequests || [])
+        .filter(request => request.type === 'buy' && request.status === 'pending_admin')
+        .map(request => ({
+          id: request.id,
+          playerName: data.signups.find(signup => signup.id === request.signupId)?.name || 'Unknown player',
+          teamName: data.season2Teams.find(team => team.id === request.fromTeamId)?.name || 'Unknown team',
+          value: request.price,
+        }));
+      return send(res, 200, { pendingRequests });
+    }
+    if (p === '/api/admin/website-testing/settings' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Admin sign-in required.' });
+      const sandbox = currentSandbox();
+      if (!sandbox) return send(res, 400, { error: 'A sandbox session is required.' });
+      let body;
+      try { body = JSON.parse(await readBody(req, 2_000) || '{}'); } catch {
+        return send(res, 400, { error: 'The sandbox settings are invalid.' });
+      }
+      const teamCount = Number(body.teamCount);
+      const teamBudget = Number(body.teamBudget);
+      const firstCaptain = String(body.firstCaptain || '');
+      if (![6, 12].includes(teamCount) ||
+          !Number.isSafeInteger(teamBudget) || teamBudget < 1000000 || teamBudget > 200000000 ||
+          !sandbox.accounts.captains.some(account => account.key === firstCaptain) ||
+          typeof body.showTeams !== 'boolean' || typeof body.enableBuying !== 'boolean' ||
+          typeof body.draftActive !== 'boolean') {
+        return send(res, 400, { error: 'Choose valid sandbox draft settings.' });
+      }
+      const data = readData();
+      const removedTeamIds = new Set(data.season2Teams.slice(teamCount).map(team => team.id));
+      data.season2Teams = data.season2Teams.slice(0, teamCount);
+      while (data.season2Teams.length < teamCount) {
+        const number = data.season2Teams.length + 1;
+        const teamId = `sandbox-team-${number}-${sandbox.token.slice(0, 6)}`;
+        data.season2Teams.push({
+          id: teamId,
+          name: `Sandbox Team ${number}`,
+          short: `S${number}`,
+          color: ['#347c70', '#47659d', '#a34d78', '#53853d', '#626a84', '#ad683a'][(number - 1) % 6],
+          logo: '',
+          photo: '',
+          captainSignupId: '',
+          slug: teamId,
+        });
+      }
+      for (const signup of data.signups)
+        if (removedTeamIds.has(signup.team)) signup.team = '';
+      data.leagueTransferRequests = (data.leagueTransferRequests || [])
+        .filter(request => !removedTeamIds.has(request.fromTeamId) && !removedTeamIds.has(request.toTeamId));
+      for (const team of data.season2Teams) team.captainSignupId = '';
+      sandbox.accounts.captains.forEach((account, index) => {
+        const signup = data.signups.find(item => item.id === account.id);
+        const team = data.season2Teams[index];
+        if (signup && team) {
+          signup.team = team.id;
+          team.captainSignupId = signup.id;
+        }
+      });
+      const draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
+      draft.order = draft.order.filter(teamId =>
+        teamId && data.season2Teams.some(team => team.id === teamId));
+      for (const team of data.season2Teams)
+        if (!draft.order.includes(team.id)) draft.order.push(team.id);
+      const firstCaptainAccount = sandbox.accounts.captains.find(account => account.key === firstCaptain);
+      const firstTeam = data.season2Teams.find(team => team.captainSignupId === firstCaptainAccount.id);
+      if (firstTeam) {
+        draft.order = [firstTeam.id, ...draft.order.filter(teamId => teamId !== firstTeam.id)];
+        draft.nextIndex = 0;
+      }
+      draft.showTeams = body.showTeams;
+      draft.enableBuying = body.enableBuying;
+      draft.active = body.draftActive;
+      draft.manualOrder = true;
+      data.draft = draft;
+      data.site.teamCap = teamBudget;
+      normalizeTeamSlugs(data.season2Teams);
+      syncSignupPlayers(data);
+      writeData(data);
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/stats-import' && req.method === 'POST')
       return handleStatsPush(req, res);
     if (p === '/api/mhl-pro/stripe-webhook' && req.method === 'POST') {
@@ -5448,6 +5764,11 @@ const handleRequest = async (req, res) => {
       return send(res, 200, { url: '/uploads/' + name });
     }
     if (req.method === 'GET' && UPLOAD_RE.test(p)) {
+      const sandboxImage = sandboxUpload(p);
+      if (sandboxImage)
+        return send(res, 200, sandboxImage, IMG_TYPES[p.split('.').pop()], {
+          'Cache-Control': 'no-store',
+        });
       const f = uploadFile(p);
       if (!fs.existsSync(f)) return send(res, 404, { error: 'Not found' });
       return send(res, 200, fs.readFileSync(f), IMG_TYPES[p.split('.').pop()], { 'Cache-Control': 'public, max-age=31536000, immutable' });
@@ -5469,7 +5790,9 @@ const handleRequest = async (req, res) => {
         : null;
       if (!team) {
         const html = teamPageHtml(req, null, season);
-        return send(res, 404, html, HTML, { 'Cache-Control': 'no-cache' });
+        return currentSandbox()
+          ? sendSandboxHtml(res, 404, html, { 'Cache-Control': 'no-cache' })
+          : send(res, 404, html, HTML, { 'Cache-Control': 'no-cache' });
       }
       if (seg !== team.slug) {
         const query = new URLSearchParams(url.searchParams);
@@ -5483,14 +5806,20 @@ const handleRequest = async (req, res) => {
         return res.end();
       }
       const html = teamPageHtml(req, team, season);
-      return send(res, 200, html, HTML, { 'Cache-Control': 'no-cache' });
+      return currentSandbox()
+        ? sendSandboxHtml(res, 200, html, { 'Cache-Control': 'no-cache' })
+        : send(res, 200, html, HTML, { 'Cache-Control': 'no-cache' });
     }
+    if (p === '/sandbox-runtime.js' && req.method === 'GET' && currentSandbox())
+      return send(res, 200, SANDBOX_RUNTIME, JS, { 'Cache-Control': 'no-store' });
     const s = STATIC[p];
     if (s && req.method === 'GET') {
       const extra = { 'Cache-Control': p === '/admin' ? 'no-store' : 'no-cache' };
       if (p === '/admin') extra['X-Robots-Tag'] = 'noindex';
       const body = fs.readFileSync(path.join(DIR, s[0]));
-      return send(res, 200, body, s[1], extra);
+      return currentSandbox()
+        ? sendSandboxHtml(res, 200, body, extra)
+        : send(res, 200, body, s[1], extra);
     }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
     send(res, 404, '<!doctype html><meta charset="utf-8"><title>Not found | MHL</title><p style="font:18px Montserrat,system-ui;padding:40px">Page not found. <a href="/">Back to the MHL home page</a></p>', HTML);
@@ -5502,7 +5831,27 @@ const handleRequest = async (req, res) => {
     send(res, 400, { error: 'Bad request' });
   }
 };
-const server = http.createServer(handleRequest);
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const token = String(req.headers['x-mhl-sandbox-token'] || url.searchParams.get('sandbox') || '');
+  if (!token) return handleRequest(req, res);
+  const sandbox = sandboxSessions.get(token);
+  if (!sandbox || sandbox.expiresAt <= Date.now()) {
+    sandboxSessions.delete(token);
+    return send(res, 401, { error: 'This testing sandbox has expired. Reopen Website Testing View.' });
+  }
+  if (!req.headers['x-mhl-sandbox-actor'] && url.searchParams.has('actor'))
+    req.headers['x-mhl-sandbox-actor'] = url.searchParams.get('actor') || '';
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+  if (pathname === '/api/login' || pathname === '/api/logout')
+    return send(res, 409, { error: 'Admin authentication changes are disabled in the testing sandbox.' });
+  if (pathname.startsWith('/auth/steam') || pathname === '/api/mhl-pro/checkout' ||
+      pathname === '/api/mhl-pro/portal') {
+    return send(res, 409, { error: 'External sign-in and payments are disabled in the testing sandbox.' });
+  }
+  sandbox.expiresAt = Date.now() + SANDBOX_SESSION_MS;
+  return sandboxContext.run(sandbox, () => handleRequest(req, res));
+});
 server.listen(PORT, () => {
   console.log(`MHL site running on http://localhost:${PORT}  (admin: /admin)  data: ${DATA_DIR}`);
   if (!MHL_STATS_PUSH_KEY)

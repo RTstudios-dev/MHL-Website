@@ -435,7 +435,7 @@
     try {
       const response = await fetch('/api/player/logout', { method: 'POST' });
       if (!response.ok) throw new Error('Sign out failed. Please try again.');
-      location.href = '/player-login';
+      location.href = window.MHLSandboxUrl ? window.MHLSandboxUrl('/player-login') : '/player-login';
     } catch (error) {
       steamStatus.textContent = error.message || 'Sign out failed. Please try again.';
       logout.disabled = false;
