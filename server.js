@@ -5441,6 +5441,14 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 200, teamPageHtml(req, team, season), HTML, { 'Cache-Control': 'no-cache' });
     }
+    if (p === '/admin/website-testing-preview') {
+      if (req.method !== 'GET') return send(res, 405, 'Method not allowed', 'text/plain; charset=utf-8');
+      if (!isAdmin(req)) return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
+      return send(res, 200, fs.readFileSync(path.join(DIR, 'website-testing-preview.html')), HTML, {
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Content-Security-Policy': CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+      });
+    }
     const s = STATIC[p];
     if (s && req.method === 'GET') {
       const extra = { 'Cache-Control': p === '/admin' ? 'no-store' : 'no-cache' };

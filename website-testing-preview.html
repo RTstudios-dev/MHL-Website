@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Website Testing Sandbox | MHL</title>
+<link rel="stylesheet" href="/site.css">
+<style>
+:root{color-scheme:dark;--test-bg:#111b23;--test-panel:#192630;--test-line:#344650;--test-gold:#d8b15d;--test-muted:#9aabb8}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;background:var(--test-bg);color:#f3f5f6;font-family:Montserrat,Arial,sans-serif}
+button{font:inherit}
+.test-site{min-height:100vh;display:flex;flex-direction:column}
+.test-masthead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px clamp(14px,3vw,30px);border-bottom:1px solid var(--test-line);background:#15212a}
+.test-brand{font-weight:900;letter-spacing:.08em;font-size:23px;color:#f5f6f7}
+.test-brand i{font-style:normal;color:var(--test-gold)}
+.test-account{color:var(--test-muted);font-size:12px;text-align:right}
+.test-account b{display:block;color:#fff;font-size:13px}
+.test-nav{display:flex;gap:5px;overflow-x:auto;padding:8px clamp(10px,2vw,24px);border-bottom:1px solid var(--test-line);background:#121d25}
+.test-nav button,.test-subnav button{flex:0 0 auto;padding:9px 11px;border:0;border-bottom:2px solid transparent;background:transparent;color:#c5d0d6;cursor:pointer;font-size:12px;font-weight:700}
+.test-nav button.active,.test-subnav button.active{border-color:var(--test-gold);color:var(--test-gold)}
+.test-subnav{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid var(--test-line)}
+.test-subnav button{padding-left:0;padding-right:14px}
+.test-main{width:min(1200px,100%);margin:0 auto;padding:clamp(16px,3vw,30px);flex:1}
+.test-kicker{color:var(--test-gold);font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.test-title{margin:4px 0 12px;font-size:clamp(24px,4vw,36px);line-height:1.08}
+.test-copy{color:var(--test-muted);line-height:1.55;font-size:13px}
+.test-notice{margin:0 0 16px;padding:9px 12px;border:1px solid #6c582e;background:#2c281e;color:#ead69e;font-size:12px}
+.test-panel{margin:14px 0;padding:16px;border:1px solid var(--test-line);background:var(--test-panel)}
+.test-panel h2,.test-panel h3{margin:0 0 10px}
+.test-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.test-button{min-height:36px;padding:7px 12px;border:1px solid #78633a;background:#332d20;color:var(--test-gold);font-size:12px;font-weight:800;cursor:pointer}
+.test-button:disabled{opacity:.45;cursor:default}
+.test-button.secondary{border-color:var(--test-line);background:#1d2b34;color:#e4e9ec}
+.test-button.danger{border-color:#68433c;color:#f0a08d;background:#302321}
+.test-team-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.test-team-card{min-width:0;border:1px solid var(--test-line);background:#15212a}
+.test-team-head{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--test-line)}
+.test-logo{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--test-gold);border-radius:50%;color:var(--test-gold);font-size:10px;font-weight:900}
+.test-team-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:800}
+.test-budget{color:var(--test-gold);font-size:12px;font-weight:800}
+.test-roster{display:grid;gap:6px;min-height:54px;padding:9px}
+.test-roster-player{display:grid;grid-template-columns:22px 28px minmax(0,1fr);gap:6px;align-items:center;font-size:11px}
+.test-number{color:var(--test-muted);font-weight:700}
+.test-avatar{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#344a57;color:#e9d8a8;font-size:10px;font-weight:900}
+.test-player-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.test-player-value{color:var(--test-gold);font-weight:700}
+.test-empty{padding:10px 0;color:var(--test-muted);font-size:11px}
+.test-player-list{display:grid;gap:8px}
+.test-player-card{display:grid;grid-template-columns:28px 36px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px;border:1px solid var(--test-line);background:#15212a}
+.test-player-card .test-avatar{width:34px;height:34px}
+.test-player-info{min-width:0}
+.test-player-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.test-player-info small{color:var(--test-muted);font-size:10px}
+.test-player-value{white-space:nowrap;font-size:12px}
+.test-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.test-table-wrap{overflow:auto}
+.test-table{width:100%;border-collapse:collapse;font-size:12px}
+.test-table th,.test-table td{padding:9px;text-align:left;border-bottom:1px solid var(--test-line)}
+.test-table th{color:var(--test-muted)}
+.test-score{color:var(--test-gold);font-weight:800}
+.test-footer{padding:14px;text-align:center;border-top:1px solid var(--test-line);color:var(--test-muted);font-size:10px}
+.test-status{color:var(--test-muted);font-size:12px}
+@media(max-width:900px){.test-team-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.test-team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.test-player-card{grid-template-columns:24px 32px minmax(0,1fr)}.test-player-card>.test-actions{grid-column:2/-1;justify-content:flex-start}.test-masthead{align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="test-site">
+  <header class="test-masthead">
+    <div class="test-brand">M<i>H</i>L</div>
+    <div class="test-account" id="testAccount"></div>
+  </header>
+  <nav class="test-nav" id="testNav" aria-label="Player website tabs"></nav>
+  <main class="test-main" id="testMain"></main>
+  <footer class="test-footer">Website Testing View · Isolated sandbox · Changes are temporary and do not affect the live site</footer>
+</div>
+<script>
+(() => {
+  const main = document.getElementById('testMain');
+  const nav = document.getElementById('testNav');
+  const names = ['North Stars','Ice Wolves','Puck Pirates','Frost Giants','Red Blades','Storm Hawks','Glacier Foxes','Polar Bears','Ice Dragons','Snow Leopards','Arctic Owls','Blizzard Crew'];
+  const botNames = ['Alex Rink','Casey Slapshot','Jordan Ice','Morgan Puck','Riley Blue','Taylor Frost','Avery Skates','Jamie Goal','Parker North','Quinn Breakaway','Drew Hat Trick','Skyler Crease','Cameron Edge','Robin Centre','Dakota Wing','Reese Dangles','Finley Save','Emerson Rush','Kendall Stick','Rowan Iceberg'];
+  const captains = Array.from({length:6}, (_, i) => ({id:`captain-${i+1}`,name:`Sandbox Captain ${i+1}`,teamId:`team-${i+1}`}));
+  const tabs = [
+    ['home','Home'],['league','League'],['players','Player Stats'],['news','News'],['rules','Rules'],
+    ['season2','Season 2 Players'],['schedule','Schedule'],['captain','Captain Panel']
+  ];
+  const leagueTabs = [['matches','Matches'],['standings','Standings'],['teams','Teams']];
+  let state = null;
+  let settings = {showTeams:true,enableBuying:true,draftActive:false,teamCount:6,teamBudget:65000000,firstCaptain:'captain-1',actor:{role:'bot',id:'bot-1'}};
+  let page = 'home';
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const money = value => `${(Math.max(0, value) / 1000000).toFixed(value % 1000000 === 0 ? 0 : 1)}M`;
+  const makeState = () => ({
+    players: botNames.map((name, index) => ({
+      id:`bot-${index+1}`, name, gameName:`${name.split(' ')[0]}_MHL`, value:(20000000-index*750000),
+      teamId:'', isBot:true
+    })),
+    teams: names.map((name, index) => ({
+      id:`team-${index+1}`,name,short:name.split(' ').map(part=>part[0]).join('').slice(0,3).toUpperCase(),
+      captainId:index<6?`captain-${index+1}`:'',budgetLimit:65000000
+    })),
+    requests:[],picks:[],draftActive:false,currentCaptainId:'captain-1',teamCount:6
+  });
+  const activeActor = () => settings.actor.role === 'captain'
+    ? captains.find(captain => captain.id === settings.actor.id) || captains[0]
+    : state.players.find(player => player.id === settings.actor.id) || state.players[0];
+  const teamById = id => state.teams.find(team => team.id === id);
+  const captainTeam = captainId => state.teams.find(team => team.captainId === captainId);
+  const pendingRequestFor = playerId => state.requests.find(request => request.playerId === playerId && request.status === 'pending');
+  const assignedPlayers = teamId => state.players.filter(player => player.teamId === teamId);
+  const spent = teamId => assignedPlayers(teamId).reduce((sum, player) => sum + player.value, 0)
+    + state.requests.filter(request => request.teamId === teamId && request.status === 'pending').reduce((sum, request) => sum + request.value, 0);
+  const remaining = team => Math.max(0, team.budgetLimit - spent(team.id));
+  const availablePlayers = () => state.players.filter(player => !player.teamId && !pendingRequestFor(player.id));
+  const eligibleTeams = () => state.teams.slice(0,state.teamCount).filter(team => team.captainId);
+  const roundNumber = () => Math.floor(state.picks.length / Math.max(1, eligibleTeams().length)) + 1;
+  const canPickFrom = team => availablePlayers().some(player => player.value <= remaining(team));
+  const draftFinished = () => state.draftActive && (
+    state.teams.slice(0,state.teamCount).every(team => remaining(team) === 0)
+    || availablePlayers().length === 0
+    || !eligibleTeams().some(canPickFrom)
+  );
+  const currentTeam = () => {
+    if (!state.draftActive || draftFinished()) return null;
+    return teamById(captainTeam(state.currentCaptainId)?.id || '');
+  };
+  const sortTeamsFromFirstCaptain = () => {
+    const list = eligibleTeams();
+    const start = list.findIndex(team => team.captainId === settings.firstCaptain);
+    return start > 0 ? [...list.slice(start),...list.slice(0,start)] : list;
+  };
+  const nextCaptain = () => {
+    const order = sortTeamsFromFirstCaptain();
+    if (!order.length) return '';
+    const currentIndex = order.findIndex(team => team.captainId === state.currentCaptainId);
+    for (let step=1;step<=order.length;step++) {
+      const team = order[(Math.max(0,currentIndex)+step)%order.length];
+      if (remaining(team)>0 && canPickFrom(team)) return team.captainId;
+    }
+    return '';
+  };
+  const applySettings = (next, initialize=false) => {
+    if (next && typeof next === 'object') settings = {...settings,...next,actor:next.actor||settings.actor};
+    state.teamCount = Number(settings.teamCount) === 12 ? 12 : 6;
+    state.teams.forEach(team => { team.budgetLimit = Number(settings.teamBudget) || 65000000; });
+    const wasActive = state.draftActive;
+    state.draftActive = Boolean(settings.draftActive);
+    if (state.draftActive && (!wasActive || initialize) && !state.picks.length)
+      state.currentCaptainId = settings.firstCaptain;
+    if (state.draftActive && !state.currentCaptainId) state.currentCaptainId = settings.firstCaptain;
+    if (settings.actor.role === 'captain' && !captains.some(item => item.id === settings.actor.id))
+      settings.actor = {role:'captain',id:captains[0].id};
+    if (settings.actor.role !== 'captain' && !state.players.some(item => item.id === settings.actor.id))
+      settings.actor = {role:'bot',id:state.players[0].id};
+  };
+  const sendState = () => parent.postMessage({type:'sandbox-state',state},location.origin);
+  const getPickNumber = playerId => {
+    const index = state.picks.findIndex(pick => pick.playerId === playerId);
+    return index < 0 ? '' : `${index+2}.`;
+  };
+  const teamCard = team => {
+    const players = assignedPlayers(team.id);
+    const captain = captains.find(item => item.id === team.captainId);
+    const captainRow = captain ? `<div class="test-roster-player"><span class="test-number">1.</span><span class="test-avatar">${esc(captain.name.slice(-1))}</span><b class="test-player-name">${esc(captain.name)}</b></div>` : '';
+    const roster = players.map(player => `<div class="test-roster-player"><span class="test-number">${esc(getPickNumber(player.id) || '—')}</span><span class="test-avatar">${esc(player.name.split(' ').map(part=>part[0]).join(''))}</span><span class="test-player-name">${esc(player.name)} <span class="test-player-value">${money(player.value)}</span></span></div>`).join('');
+    return `<article class="test-team-card"><header class="test-team-head"><span class="test-logo">${esc(team.short)}</span><div><div class="test-team-name">${esc(team.name)}</div><div class="test-budget">${money(remaining(team))}</div></div></header><div class="test-roster">${captainRow}${roster||(!captain?'<div class="test-empty">No captain assigned</div>':'<div class="test-empty">No picks yet</div>')}</div></article>`;
+  };
+  const pickerLabel = () => {
+    if (!state.draftActive) return 'Season 2 Teams';
+    if (draftFinished()) return 'Season 2 Teams · Finished';
+    const team = currentTeam();
+    const possessive = team ? (team.name.endsWith('s') ? `${team.name}'` : `${team.name}'s`) : '';
+    return team ? `<strong>${esc(possessive)} Pick</strong> · Round ${roundNumber()}` : 'Season 2 Teams · Finished';
+  };
+  const playerCard = player => {
+    const request = pendingRequestFor(player.id);
+    const actor = activeActor();
+    const actorTeam = settings.actor.role === 'captain' ? captainTeam(actor.id) : null;
+    const isCurrentPick = state.draftActive && !draftFinished() && actorTeam && currentTeam()?.id === actorTeam.id;
+    const actions = settings.actor.role === 'captain'
+      ? `<div class="test-actions">${settings.draftActive ? `<button class="test-button" data-action="pick" data-player="${player.id}" ${isCurrentPick&&player.value<=remaining(actorTeam)?'':'disabled'}>Pick</button>`:''}${settings.enableBuying?`<button class="test-button secondary" data-action="buy" data-player="${player.id}" ${actorTeam&&player.value<=remaining(actorTeam)&&!request?'':'disabled'}>${request?'Requested':'Buy'}</button>`:''}</div>`
+      : '';
+    return `<article class="test-player-card"><span class="test-number">${esc(getPickNumber(player.id) || '')}</span><span class="test-avatar">${esc(player.name.split(' ').map(part=>part[0]).join(''))}</span><div class="test-player-info"><b title="${esc(player.name)}">${esc(player.name)}</b><small>${esc(player.gameName)}${request?' · Pending request':''}</small></div><span class="test-player-value">${money(player.value)}</span>${actions}</article>`;
+  };
+  const season2Page = () => {
+    const list = availablePlayers();
+    const team = settings.actor.role==='captain'?captainTeam(settings.actor.id):null;
+    const draftText = state.draftActive
+      ? (draftFinished()?'The draft is finished.':`Draft turn: ${currentTeam()?.name||'No eligible captain'} · Round ${roundNumber()}.`)
+      : 'The sandbox draft is not active.';
+    return `<div class="test-kicker">Season 2</div><h1 class="test-title">Season 2 Players</h1><p class="test-copy">${esc(draftText)} ${team?`Your sandbox team budget is ${money(remaining(team))}.`:'Select a captain account in the Admin controls to test captain actions.'}</p>${settings.showTeams?`<section class="test-panel"><h2>${pickerLabel()}</h2><div class="test-team-grid">${state.teams.slice(0,state.teamCount).map(teamCard).join('')}</div></section>`:''}<section class="test-panel"><div class="test-row"><h2>Available players · ${list.length}</h2><span class="test-status">${settings.enableBuying?'Captain buying enabled':'Captain buying disabled'}</span></div><div class="test-player-list">${list.length?list.map(playerCard).join(''):'<p class="test-copy">No unassigned players remain.</p>'}</div></section>`;
+  };
+  const standingsRows = () => state.teams.slice(0,state.teamCount).map((team,index) =>
+    `<tr><td>${index+1}</td><td>${esc(team.name)}</td><td>${assignedPlayers(team.id).length}</td><td class="test-score">${money(remaining(team))}</td></tr>`).join('');
+  const viewMarkup = () => {
+    const actor = activeActor();
+    const label = settings.actor.role === 'captain' ? `${actor.name} · ${captainTeam(actor.id)?.name||'No team'}` : `${actor.name} · Player testing bot`;
+    document.getElementById('testAccount').innerHTML = `<b>${esc(label)}</b>Sandbox account`;
+    nav.innerHTML = tabs.map(([id,name])=>`<button type="button" class="${(page===id||(['matches','standings','teams'].includes(page)&&id==='league'))?'active':''}" data-page="${id}">${name}</button>`).join('');
+    const subnav = `<div class="test-subnav">${leagueTabs.map(([id,name])=>`<button type="button" class="${page===id?'active':''}" data-page="${id}">${name}</button>`).join('')}</div>`;
+    const pages = {
+      home:`<div class="test-kicker">MHL · Sandbox</div><h1 class="test-title">Welcome to the Website Testing View</h1><p class="test-copy">This is a realistic player-side preview with 20 testing bots, six sandbox captains, and an isolated Season 2 draft. Use the controls above the preview to switch accounts and viewport size.</p><section class="test-panel"><h2>Season 2 Draft</h2><p class="test-copy">${esc(state.draftActive?(draftFinished()?'Finished':`Active · Round ${roundNumber()} · ${currentTeam()?.name||'Awaiting captain'}`):'Not started')} · ${availablePlayers().length} players available · ${state.teams.slice(0,state.teamCount).length} teams</p><button class="test-button" data-page="season2">View Season 2 Players</button></section><section class="test-panel"><h2>Latest results</h2><div class="test-table-wrap"><table class="test-table"><thead><tr><th>Match</th><th>Score</th><th>Status</th></tr></thead><tbody><tr><td>North Stars vs Ice Wolves</td><td class="test-score">4–2</td><td>Final</td></tr><tr><td>Puck Pirates vs Frost Giants</td><td class="test-score">3–3</td><td>Final</td></tr></tbody></table></div></section>`,
+      league:`<div class="test-kicker">League</div><h1 class="test-title">League</h1>${subnav}<p class="test-copy">Explore the sandbox league schedule, standings, and teams.</p><div class="test-team-grid">${state.teams.slice(0,state.teamCount).map(teamCard).join('')}</div>`,
+      matches:`<div class="test-kicker">League</div><h1 class="test-title">Matches</h1>${subnav}<div class="test-panel test-table-wrap"><table class="test-table"><thead><tr><th>Fixture</th><th>Result</th><th>Round</th></tr></thead><tbody><tr><td>North Stars vs Ice Wolves</td><td>4 – 2</td><td>Round 1</td></tr><tr><td>Puck Pirates vs Frost Giants</td><td>3 – 3</td><td>Round 1</td></tr><tr><td>Red Blades vs Storm Hawks</td><td>2 – 5</td><td>Round 1</td></tr></tbody></table></div>`,
+      standings:`<div class="test-kicker">League</div><h1 class="test-title">Standings</h1>${subnav}<div class="test-panel test-table-wrap"><table class="test-table"><thead><tr><th>#</th><th>Team</th><th>Roster</th><th>Budget</th></tr></thead><tbody>${standingsRows()}</tbody></table></div>`,
+      teams:`<div class="test-kicker">League</div><h1 class="test-title">Teams</h1>${subnav}<div class="test-team-grid">${state.teams.slice(0,state.teamCount).map(teamCard).join('')}</div>`,
+      players:`<div class="test-kicker">Player Stats</div><h1 class="test-title">Players</h1><p class="test-copy">All 20 temporary testing bots appear here. Assigned players show their sandbox team.</p><div class="test-panel test-table-wrap"><table class="test-table"><thead><tr><th>Player</th><th>In-game name</th><th>Team</th><th>Value</th><th>Points</th></tr></thead><tbody>${state.players.map((player,index)=>`<tr><td>${esc(player.name)}</td><td>${esc(player.gameName)}</td><td>${esc(teamById(player.teamId)?.name||'Free agent')}</td><td class="test-score">${money(player.value)}</td><td>${20-index}</td></tr>`).join('')}</tbody></table></div>`,
+      news:`<div class="test-kicker">MHL News</div><h1 class="test-title">Latest News</h1><article class="test-panel"><h2>Season 2 testing is underway</h2><p class="test-copy">All player actions inside this preview use temporary sandbox accounts.</p></article><article class="test-panel"><h2>Welcome to the new season</h2><p class="test-copy">Check back for fixtures, league updates, and player highlights.</p></article>`,
+      rules:`<div class="test-kicker">League information</div><h1 class="test-title">Rules</h1><section class="test-panel"><h2>League conduct</h2><p class="test-copy">Play fairly, respect other players, and contact a league administrator if you need help.</p></section><section class="test-panel"><h2>Season 2 draft</h2><p class="test-copy">Captains pick eligible players in turn. Player values are deducted from the team budget. Pending sandbox buy requests reserve budget until accepted or denied.</p></section>`,
+      schedule:`<div class="test-kicker">Captain schedule</div><h1 class="test-title">Schedule</h1><p class="test-copy">A player-facing schedule tab, available here for both bot and captain test accounts.</p><div class="test-panel test-table-wrap"><table class="test-table"><thead><tr><th>Fixture</th><th>Date</th><th>Venue</th></tr></thead><tbody><tr><td>North Stars vs Ice Wolves</td><td>Saturday · 7:00 PM</td><td>Home</td></tr><tr><td>${esc(captainTeam(settings.actor.id)?.name||'Your team')} vs Puck Pirates</td><td>Sunday · 6:00 PM</td><td>Away</td></tr></tbody></table></div>`,
+      season2:season2Page(),
+      captain:`${settings.actor.role==='captain'?`<div class="test-kicker">Captain panel</div><h1 class="test-title">Captain Panel</h1><section class="test-panel"><h2>Team · ${esc(captainTeam(settings.actor.id)?.name||'No team')}</h2><p class="test-copy">Remaining budget: <b class="test-score">${money(captainTeam(settings.actor.id)?remaining(captainTeam(settings.actor.id)):0)}</b></p><h3>Requests</h3>${state.requests.filter(request=>request.captainId===settings.actor.id&&request.status==='pending').length?state.requests.filter(request=>request.captainId===settings.actor.id&&request.status==='pending').map(request=>`<div class="test-player-card"><span class="test-avatar">${esc(request.playerName.split(' ').map(part=>part[0]).join(''))}</span><div class="test-player-info"><b>${esc(request.playerName)}</b><small>${money(request.value)} · Pending admin review</small></div><button class="test-button danger" data-action="cancel" data-request="${request.id}">Cancel request</button></div>`).join(''):'<p class="test-copy">You have no pending requests.</p>'}</section>`:'<div class="test-kicker">Captain panel</div><h1 class="test-title">Captain Panel</h1><p class="test-copy">Select one of the six sandbox captain accounts in the Admin controls to view captain requests and team budget.</p>'}`
+    };
+    main.innerHTML = pages[page] || pages.home;
+  };
+  const startPick = playerId => {
+    const actor = activeActor();
+    const team = settings.actor.role==='captain'?captainTeam(actor.id):null;
+    const player = state.players.find(item=>item.id===playerId);
+    if(!team||!player||!state.draftActive||draftFinished()||currentTeam()?.id!==team.id||player.teamId||pendingRequestFor(player.id)||player.value>remaining(team))return;
+    player.teamId=team.id;
+    state.picks.push({playerId:player.id,teamId:team.id,round:roundNumber()});
+    state.currentCaptainId=nextCaptain();
+    settings.draftActive=state.draftActive;
+    viewMarkup();sendState();
+  };
+  const requestBuy = playerId => {
+    const actor=activeActor(),team=settings.actor.role==='captain'?captainTeam(actor.id):null;
+    const player=state.players.find(item=>item.id===playerId);
+    if(!settings.enableBuying||!team||!player||player.teamId||pendingRequestFor(player.id)||player.value>remaining(team))return;
+    state.requests.push({id:`request-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,playerId:player.id,playerName:player.name,teamId:team.id,teamName:team.name,captainId:actor.id,value:player.value,status:'pending'});
+    viewMarkup();sendState();
+  };
+  const cancelRequest = requestId => {
+    const request=state.requests.find(item=>item.id===requestId);
+    if(!request||request.status!=='pending'||request.captainId!==settings.actor.id)return;
+    request.status='cancelled';viewMarkup();sendState();
+  };
+  const reviewRequest = (requestId,decision) => {
+    const request=state.requests.find(item=>item.id===requestId&&item.status==='pending');
+    if(!request)return;
+    if(decision==='approve'){
+      const player=state.players.find(item=>item.id===request.playerId);
+      if(player&&!player.teamId)player.teamId=request.teamId;
+      request.status='approved';
+    }else request.status='denied';
+    viewMarkup();sendState();
+  };
+  document.addEventListener('click',event=>{
+    const pageButton=event.target.closest('[data-page]');
+    if(pageButton){page=pageButton.dataset.page;viewMarkup();return;}
+    const action=event.target.closest('[data-action]');
+    if(!action)return;
+    if(action.dataset.action==='pick')startPick(action.dataset.player);
+    if(action.dataset.action==='buy')requestBuy(action.dataset.player);
+    if(action.dataset.action==='cancel')cancelRequest(action.dataset.request);
+  });
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||event.source!==parent||!event.data)return;
+    const data=event.data;
+    if(data.type==='sandbox-init'){
+      state=data.state&&Array.isArray(data.state.players)&&Array.isArray(data.state.teams)?data.state:makeState();
+      applySettings(data.settings,true);viewMarkup();sendState();
+    }else if(data.type==='sandbox-config'){
+      applySettings(data.settings);viewMarkup();sendState();
+    }else if(data.type==='sandbox-reset'){
+      state=makeState();applySettings(settings,true);viewMarkup();sendState();
+    }else if(data.type==='sandbox-review'){
+      reviewRequest(data.requestId,data.decision);
+    }
+  });
+  parent.postMessage({type:'sandbox-ready'},location.origin);
+})();
+</script>
+</body>
+</html>
