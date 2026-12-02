@@ -70,7 +70,8 @@
 .season2-teams-board[hidden]{display:none}
 .season2-teams-board h2{margin:0 0 14px;font-family:var(--disp);font-size:clamp(22px,3vw,34px);font-weight:500}
 .season2-team-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;min-width:900px}
-.season2-team-card{min-width:0;padding:12px;border:1px solid var(--line);background:var(--bg,#111013)}
+.season2-team-card{min-width:0;padding:12px;border:1px solid transparent;background:transparent}
+.season2-team-divider{grid-column:1/-1;height:0;border-top:2px solid var(--gold)}
 .season2-team-logo{height:36px;margin-bottom:3px;display:grid;place-items:center}
 .season2-team-logo img{width:34px;height:34px;object-fit:contain}
 .season2-team-logo-fallback{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;color:var(--gold);font-family:var(--disp);font-weight:600}
@@ -312,7 +313,7 @@
       notation: 'compact', maximumFractionDigits: 0,
     }).format(Number(value) || 0);
     teamsBoard.innerHTML = `<h2 id="season2TeamsTitle">${title}</h2><div class="season2-team-grid">${
-      (draftState.teams || []).map(team => {
+      (draftState.teams || []).map((team, index) => {
         const captain = team.captain && team.captain.id ? teamPlayerRow(team.captain, 1) : '';
         const picks = (draftState.picks || []).filter(pick => pick.teamId === team.id);
         const pickedIds = new Set(picks.map(pick => pick.id));
@@ -324,7 +325,7 @@
         const teamLogo = team.logo
           ? `<img src="${MHL.esc(team.logo)}" alt="${MHL.esc(team.name)} logo" loading="lazy"><span class="season2-team-logo-fallback" hidden>${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`
           : `<span class="season2-team-logo-fallback" aria-hidden="true">${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`;
-        return `<article class="season2-team-card"><div class="season2-team-logo">${teamLogo}</div>
+        return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card"><div class="season2-team-logo">${teamLogo}</div>
           <div class="season2-team-budget">${MHL.esc(compactBudget(team.remainingBudget))}</div>
           <h3 title="${MHL.esc(team.name)}">${MHL.esc(team.name)}</h3>
           ${roster ? `<ol class="season2-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}</article>`;
