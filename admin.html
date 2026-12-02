@@ -342,19 +342,20 @@ const MHLA = (() => {
   ];
   const GAME_TRACKED_STATS = PLAYER_TRACKED_STATS.filter(stat =>
     stat.key !== 'goalPercentage' && stat.key !== 'savePercentage' && stat.key !== 'donations');
-  const COMPONENT_REQUIREMENT_STATS = [
-    ...PLAYER_TRACKED_STATS,
+  const componentRequirementStats = () => [
+    ...PLAYER_TRACKED_STATS.filter(stat => D.donationsStatEnabled || stat.key !== 'donations'),
     { key: 'points', label: 'Points' },
   ];
   const componentRequirementDefaults = () =>
-    Object.fromEntries(COMPONENT_REQUIREMENT_STATS.map(stat => [stat.key, 0]));
+    Object.fromEntries(componentRequirementStats().map(stat => [stat.key, 0]));
   const componentRequirementEditor = (requirements, onChange) => {
     requirements = requirements && typeof requirements === 'object' ? requirements : {};
-    const activeKeys = COMPONENT_REQUIREMENT_STATS
+    const requirementStats = componentRequirementStats();
+    const activeKeys = requirementStats
       .map(stat => stat.key)
       .filter(key => Number(requirements[key]) > 0);
     const rows = activeKeys.map(key => {
-      const stat = COMPONENT_REQUIREMENT_STATS.find(entry => entry.key === key)
+      const stat = requirementStats.find(entry => entry.key === key)
         || { key, label: key };
       const percentage = key === 'goalPercentage' || key === 'savePercentage';
       const currency = key === 'donations';
@@ -370,7 +371,7 @@ const MHLA = (() => {
               onChange();
               draw();
             },
-          }, COMPONENT_REQUIREMENT_STATS.map(entry =>
+          }, requirementStats.map(entry =>
             h('option', { value: entry.key, selected: entry.key === key }, entry.label)))),
         field(percentage ? 'Minimum %' : currency ? 'Minimum amount (€)' : 'Minimum value', h('input', {
           type: 'number',
@@ -407,7 +408,7 @@ const MHLA = (() => {
       },
     },
       h('option', { value: '' }, 'Add requirement...'),
-      COMPONENT_REQUIREMENT_STATS
+      requirementStats
         .filter(stat => Number(requirements[stat.key]) <= 0)
         .map(stat => h('option', { value: stat.key }, stat.label)));
     return h('div', { class: 'badge-requirement-editor' },
@@ -524,7 +525,7 @@ const MHLA = (() => {
         }), group.name)) : h('span', { class: 'help', style: 'margin:0' },
         'Create a group in Player Groups to add group-based requirements.'),
       h('p', { class: 'help', style: 'flex-basis:100%;margin:0' },
-        'MHL Pro groups update from confirmed subscriptions. Use the Donations statistic to set a minimum lifetime contribution for this component.'));
+        'MHL Pro groups update from confirmed subscriptions.'));
   }
   const scaleString = value => String(Math.round(Number(value) * 100) / 100);
   const syncBannerScaleInputs = (key, value) => {
@@ -1130,10 +1131,14 @@ const MHLA = (() => {
       pending.length ? h('div', { class: 'team-list' }, pending.map(request => {
         const fromTeam = teamsById.get(request.fromTeamId);
         const toTeam = teamsById.get(request.toTeamId);
-        const title = request.type === 'sell'
+        const title = request.type === 'buy'
+          ? `Buy: ${playerName(request.signupId)}`
+          : request.type === 'sell'
           ? `Sell: ${playerName(request.playerId)}`
           : `Trade: ${teamsById.get(request.fromTeamId)?.name || 'Unknown team'} ↔ ${teamsById.get(request.toTeamId)?.name || 'Unknown team'}`;
-        const details = request.type === 'sell'
+        const details = request.type === 'buy'
+          ? `Team: ${fromTeam?.name || 'Unknown team'} · Price: ${formatEuro.format(request.price || 0)}`
+          : request.type === 'sell'
           ? `Team: ${fromTeam?.name || 'Unknown team'}`
           : `Offers ${request.offeredPlayerIds.map(playerName).join(', ') || 'none'} for ${request.targetPlayerIds.map(playerName).join(', ') || 'none'}${request.message ? ` · Message: ${request.message}` : ''}`;
         return h('div', { class: 'ed' },
@@ -1146,14 +1151,14 @@ const MHLA = (() => {
               h('button', { class: 'btn del sm', type: 'button', onclick: async () => {
                 try { await respond(request, 'reject'); } catch (error) { alert(error.message); }
               } }, 'Reject'))));
-      })) : h('div', { class: 'empty' }, h('b', {}, 'No pending league requests'), 'Captain sell requests and accepted trades appear here.'),
+      }))       : h('div', { class: 'empty' }, h('b', {}, 'No pending league requests'), 'Captain buy, sell, and accepted trade requests appear here.'),
       D.leagueTransferRequests.filter(request => ['accepted', 'rejected', 'declined', 'cancelled'].includes(request.status)).length
         ? h('div', { class: 'manual-badge-awards', style: 'margin-top:20px' },
           h('h3', {}, 'Request history'),
           h('div', {}, D.leagueTransferRequests.filter(request =>
             ['accepted', 'rejected', 'declined', 'cancelled'].includes(request.status)).slice(-20).reverse().map(request =>
               h('p', { class: 'help', style: 'margin:8px 0' },
-                `${request.type === 'sell' ? 'Sale' : 'Trade'} · ${request.type === 'sell' ? playerName(request.playerId) : request.offeredPlayerIds.map(playerName).join(', ')} · ${request.status}`))))
+                `${request.type === 'buy' ? 'Buy' : request.type === 'sell' ? 'Sale' : 'Trade'} · ${request.type === 'buy' ? playerName(request.signupId) : request.type === 'sell' ? playerName(request.playerId) : request.offeredPlayerIds.map(playerName).join(', ')} · ${request.status}`))))
         : null,
     ];
   }
@@ -1271,6 +1276,16 @@ const MHLA = (() => {
       disabled: !D.draft.active && (!orderedTeams.length || missingCaptain),
       onclick: () => { D.draft.active = !D.draft.active; touch(); draw(); },
     }, D.draft.active ? 'Stop draft' : 'Start draft');
+    const toggleShowTeams = h('button', {
+      class: 'btn line sm', type: 'button',
+      'aria-pressed': String(!!D.draft.showTeams),
+      onclick: () => { D.draft.showTeams = !D.draft.showTeams; touch(); draw(); },
+    }, `Show Season 2 Teams: ${D.draft.showTeams ? 'On' : 'Off'}`);
+    const toggleBuying = h('button', {
+      class: 'btn line sm', type: 'button',
+      'aria-pressed': String(!!D.draft.enableBuying),
+      onclick: () => { D.draft.enableBuying = !D.draft.enableBuying; touch(); draw(); },
+    }, `Enable Buying: ${D.draft.enableBuying ? 'On' : 'Off'}`);
     const orderList = D.draft.order.map((teamId, index) => {
       const usedElsewhere = id => id && D.draft.order.some((otherId, otherIndex) => otherIndex !== index && otherId === id);
       return h('li', { class: 'draft-order-item' },
@@ -1289,8 +1304,16 @@ const MHLA = (() => {
     });
     const teamCards = D.season2Teams.length ? D.season2Teams.map(t => {
       const teamPicks = D.draft.picks.filter(pick => pick.teamId === t.id);
-      const spent = teamPicks.reduce((sum, pick) => sum + (Number(pick.price) || 0), 0);
       const assigned = D.signups.filter(signup => signup.team === t.id);
+      const pickedIds = new Set(teamPicks.map(pick => pick.signupId));
+      const assignedSpend = assigned
+        .filter(signup => !pickedIds.has(signup.id))
+        .reduce((sum, signup) => sum + draftPrice(signup), 0);
+      const pendingBuySpend = D.leagueTransferRequests
+        .filter(request => request.type === 'buy' && request.fromTeamId === t.id && request.status === 'pending_admin')
+        .reduce((sum, request) => sum + (Number(request.price) || 0), 0);
+      const spent = teamPicks.reduce((sum, pick) => sum + (Number(pick.price) || 0), 0)
+        + assignedSpend + pendingBuySpend;
       const captain = h('select', {
         'aria-label': `Season 2 captain for ${t.name}`,
         onchange: e => { t.captainSignupId = e.target.value; touch(); draw(); },
@@ -1346,7 +1369,7 @@ const MHLA = (() => {
           }, 'Delete team'))));
     }) : h('div', { class: 'empty' }, h('b', {}, 'No teams yet'), 'Press Add team to create the first one.');
     return [
-      head('Teams', add, toggleDraft),
+      head('Teams', add, toggleDraft, toggleShowTeams, toggleBuying),
       seasonToggle,
       h('p', { class: 'help' }, 'The short code (2 to 4 letters) shows on scoreboards. The page address is the end of the team page link, for example /team/ice-giants. Captains must sign in with Steam. Fill the numbered draft slots manually; blank slots are skipped. Draft changes take effect after Save changes.'),
       !D.draft.active && !orderedTeams.length ? h('p', { class: 'help', role: 'status' }, 'Choose at least one team in the draft order before starting.') : null,
@@ -1858,6 +1881,8 @@ const MHLA = (() => {
 
   // players
   function players() {
+    if (!D.donationsStatEnabled && playerStatField.endsWith(':donations'))
+      playerStatField = 'pug:goals';
     const list = D.players.filter(p =>
       !D.playerListExclusions.includes(p.signupId) && (!playerFilter || p.team === playerFilter));
     const tot = MHL.playerTotals(D);
@@ -2012,7 +2037,7 @@ const MHLA = (() => {
           value: `${source}:${stat.key}`,
           selected: playerStatField === `${source}:${stat.key}`,
         }, `${source === 'pug' ? 'Pug' : 'Season 2'} — ${stat.label}`)));
-    statOptions.push(h('option', {
+    if (D.donationsStatEnabled) statOptions.push(h('option', {
       value: 'pug:donations',
       selected: playerStatField === 'pug:donations',
     }, 'Donations (€)'));
@@ -2395,7 +2420,12 @@ const MHLA = (() => {
           }, captainOptions.map(value => h('option', { value, selected: value === signup.captain }, value)))),
           h('td', {}, h('select', {
             'aria-label': `Team for ${signup.name}`,
-            onchange: e => { signup.team = e.target.value; touch(); },
+            onchange: e => {
+              signup.team = e.target.value;
+              if (!signup.team || D.draft.picks.some(pick => pick.signupId === signup.id && pick.teamId !== signup.team))
+                D.draft.picks = D.draft.picks.filter(pick => pick.signupId !== signup.id);
+              touch();
+            },
           }, [h('option', { value: '', selected: !signup.team }, 'Unassigned'),
             D.season2Teams.map(team => h('option', { value: team.id, selected: team.id === signup.team }, team.name))])),
           h('td', {}, valueInput(signup, 'skaterValue', 'Skater Value')),

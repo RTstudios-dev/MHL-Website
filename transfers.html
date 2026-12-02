@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Transfers | MHL</title>
+<title>Captain Panel | MHL</title>
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
 <div class="app">
 <header class="mtop" id="mtop"></header>
 <main class="main" id="main">
-  <div class="ph"><h1>Transfers</h1><p>Manage player sales and team trades.</p></div>
+  <div class="ph"><h1>Captain Panel</h1><p>Manage team requests, player sales, and trades.</p></div>
   <div id="transfersHost" aria-live="polite"><div class="sk"></div></div>
 </main>
 </div>
@@ -368,14 +368,21 @@
       request.status === 'pending_admin' || request.status === 'pending_recipient');
     const requestPanel = document.createElement('section');
     requestPanel.className = 'transfer-panel';
-    requestPanel.innerHTML = '<div class="transfer-panel-heading"><h2>Transfer requests</h2></div>';
-    if (!activeRequests.length) requestPanel.insertAdjacentHTML('beforeend', '<p class="help">No active transfer requests.</p>');
+    requestPanel.innerHTML = '<div class="transfer-panel-heading"><h2>Requests</h2></div>';
+    if (!activeRequests.length) requestPanel.insertAdjacentHTML('beforeend', '<p class="help">No active requests.</p>');
     activeRequests.forEach(request => {
       const row = document.createElement('div');
       row.className = 'transfer-request-row';
       let title = '';
       let actions = '';
-      if (request.type === 'sell') {
+      if (request.type === 'buy') {
+        title = `Buy request: ${esc(request.signupName || 'player')}`;
+        row.insertAdjacentHTML('beforeend', `<div><strong>${title}</strong><span>Awaiting league admin · ${formatEuro(request.price)}</span></div>`);
+        const cancel = document.createElement('button');
+        cancel.type = 'button'; cancel.className = 'btn del sm'; cancel.textContent = 'Cancel';
+        cancel.onclick = async () => { try { await api('/api/captain/transfers/cancel', { method: 'POST', body: JSON.stringify({ requestId: request.id }) }); await load(); } catch (error) { alert(error.message); } };
+        row.append(cancel);
+      } else if (request.type === 'sell') {
         title = `${esc(request.playerName)} is listed for sale`;
         const cancel = document.createElement('button');
         cancel.type = 'button'; cancel.className = 'btn del sm'; cancel.textContent = 'Cancel';
