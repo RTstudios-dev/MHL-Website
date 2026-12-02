@@ -107,7 +107,7 @@
     <div><span>Assists</span><strong id="profileAssists">0</strong></div>
     <div><span>W:L</span><strong id="profileWinsLosses">0:0</strong></div>
     <div><span>Points</span><strong id="profilePoints">0</strong></div>
-    <div><span>Donations</span><strong id="profileDonations">€0.00</strong></div>
+    <div id="profileDonationStat" hidden><span>Donations</span><strong id="profileDonations">€0.00</strong></div>
   </div>
   <h3 class="profile-stat-heading" id="profileTrackedStatsTitle" hidden>Tracked Game Stats</h3>
   <div class="profile-stats profile-tracked-stats" id="profileTrackedStats" hidden>
@@ -212,6 +212,7 @@
   const profileAssists = document.getElementById('profileAssists');
   const profileWinsLosses = document.getElementById('profileWinsLosses');
   const profilePoints = document.getElementById('profilePoints');
+  const profileDonationStat = document.getElementById('profileDonationStat');
   const profileDonations = document.getElementById('profileDonations');
   const profileTrackedStatsTitle = document.getElementById('profileTrackedStatsTitle');
   const profileTrackedStats = document.getElementById('profileTrackedStats');
@@ -386,6 +387,7 @@
       if (!response.ok) throw new Error(result.error || 'Could not load your signup.');
 
       const signup = result.signup;
+      profileDonationStat.hidden = !result.donationsStatEnabled;
       showProfile(signup, session);
       form.elements.namedItem('discord').value = signup.discord;
       form.elements.namedItem('name').value = signup.name;
@@ -433,7 +435,7 @@
     try {
       const response = await fetch('/api/player/logout', { method: 'POST' });
       if (!response.ok) throw new Error('Sign out failed. Please try again.');
-      location.href = '/player-login';
+      location.href = window.MHLSandboxUrl ? window.MHLSandboxUrl('/player-login') : '/player-login';
     } catch (error) {
       steamStatus.textContent = error.message || 'Sign out failed. Please try again.';
       logout.disabled = false;

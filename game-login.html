@@ -38,7 +38,7 @@
     if (!response.ok) throw new Error(result.error || 'Steam sign-in could not be completed.');
     if (!['/', '/player-login', '/player-banner'].includes(result.returnPath))
       throw new Error('The sign-in destination is invalid.');
-    location.replace(result.returnPath);
+    location.replace(window.MHLSandboxUrl ? window.MHLSandboxUrl(result.returnPath) : result.returnPath);
   }).catch(error => {
     status.textContent = error.message || 'Steam sign-in could not be completed. Reopen the page from Puck.';
   });

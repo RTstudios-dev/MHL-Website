@@ -276,7 +276,9 @@
       button.disabled = false;
     }
   });
-  document.getElementById('goToSeasonPlayers').addEventListener('click', () => { location.href = '/season-2-players'; });
+  document.getElementById('goToSeasonPlayers').addEventListener('click', () => {
+    location.href = window.MHLSandboxUrl ? window.MHLSandboxUrl('/season-2-players') : '/season-2-players';
+  });
   document.getElementById('dismissSignupSuccess').addEventListener('click', () => signupSuccessPopup.close());
   fillSteamProfile();
 })();

@@ -548,7 +548,7 @@ dialog.prompt-dialog::backdrop{background:#000b}
   .tbl:not(.player-stats-table){table-layout:fixed}
   .tbl:not(.player-stats-table) thead{display:none}
   .tbl:not(.player-stats-table) tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;border-bottom:1px solid var(--line)}
-  .tbl:not(.player-stats-table) tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;width:auto;padding:7px 4px;text-align:left;border:0;overflow-wrap:anywhere}
+  .tbl:not(.player-stats-table) tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;width:100%;padding:7px 4px;text-align:left;border:0;overflow-wrap:anywhere}
   .tbl:not(.player-stats-table) tbody td::before{content:attr(data-label);margin-bottom:4px;color:var(--muted);font-family:var(--body);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
   .tbl:not(.player-stats-table) tbody td:nth-child(2){grid-column:span 3}
   .tbl:not(.player-stats-table) .team{min-width:0;gap:8px;font-size:14px}
@@ -572,7 +572,7 @@ dialog.prompt-dialog::backdrop{background:#000b}
     display:flex;
     flex-direction:column;
     min-width:0;
-    width:auto;
+    width:100%;
     padding:4px 0;
     text-align:left;
     border:0;
