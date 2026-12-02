@@ -565,9 +565,14 @@ const MHLA = (() => {
     if (!target) return;
     const requests = Array.isArray(websiteTestState && websiteTestState.pendingRequests)
       ? websiteTestState.pendingRequests : [];
-    target.replaceChildren(...(requests.length ? requests.map(request => h('div', { class: 'website-test-request' },
-      h('span', {}, `${request.playerName} · ${request.teamName} · ${(request.value / 1000000).toFixed(1)}M`),
-      h('div', { class: 'website-test-request-actions' },
+    const requestLabel = request => request.type === 'trade'
+      ? `Trade: ${request.fromTeamName} offers ${request.offeredPlayers.join(', ')} for ${request.toTeamName}: ${request.targetPlayers.join(', ')}`
+        + (request.status === 'pending_recipient' ? ' · Awaiting recipient captain' : ' · Awaiting league review')
+        + (request.message ? ` · ${request.message}` : '')
+      : `${request.type === 'sell' ? 'Sell' : 'Buy'}: ${request.playerName} · ${request.teamName} · ${(request.value / 1000000).toFixed(1)}M`;
+    const actionsFor = request => request.status !== 'pending_admin'
+      ? h('span', { class: 'help' }, 'Awaiting recipient captain')
+      : h('div', { class: 'website-test-request-actions' },
         h('button', { class: 'btn sm', type: 'button', onclick: async () => {
           try {
             await websiteTestRequest('/api/admin/league-requests/respond', {
@@ -585,7 +590,9 @@ const MHLA = (() => {
             });
             await refreshWebsiteTestRequests();
           } catch (error) { showWebsiteTestError(error); }
-        } }, 'Deny'))))
+        } }, 'Deny'));
+    target.replaceChildren(...(requests.length
+      ? requests.map(request => h('div', { class: 'website-test-request' }, h('span', {}, requestLabel(request)), actionsFor(request)))
       : [h('p', { class: 'help', style: 'margin:0' }, 'No pending sandbox requests.')]));
   }
   window.addEventListener('message', event => {
@@ -1441,7 +1448,7 @@ const MHLA = (() => {
       shell,
       h('section', { class: 'ed', style: 'margin-top:16px' },
         h('h3', {}, 'Sandbox League Requests'),
-        h('p', { class: 'help', style: 'margin:0' }, 'Approve or deny buy requests raised by sandbox captains.'),
+        h('p', { class: 'help', style: 'margin:0' }, 'Review sandbox buy, sell, and trade requests. Trades await the recipient captain before league review.'),
         h('div', { id: 'websiteTestRequests', class: 'website-test-requests' },
           h('p', { class: 'help', style: 'margin:0' }, 'No pending sandbox requests.'))),
     ];

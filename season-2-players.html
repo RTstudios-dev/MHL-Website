@@ -43,15 +43,22 @@
 .signup-table .value-cell{font-family:var(--disp);font-size:24px;color:var(--gold)}
 .pick-btn[disabled]{opacity:.45;cursor:default}
 .captain-unavailable{color:var(--muted);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
-.draft-team-overlay{position:fixed;top:50%;left:max(12px,env(safe-area-inset-left));z-index:1000;transform:translateY(-50%);width:min(290px,calc(100vw - 24px));max-height:min(75vh,680px);overflow-y:auto;padding:16px;border:1px solid var(--gold);background:var(--paper);box-shadow:0 6px 24px #0009;color:var(--ink)}
+.draft-team-overlay{position:fixed;top:50%;left:max(12px,env(safe-area-inset-left));z-index:1000;transform:translateY(-50%);width:min(310px,calc(100vw - 24px));max-height:min(75vh,680px);overflow-y:auto;padding:16px 52px 16px 16px;border:1px solid var(--gold);background:var(--paper);box-shadow:0 6px 24px #0009;color:var(--ink);transition:transform .25s ease}
 .draft-team-overlay[hidden]{display:none}
+.draft-team-overlay.is-collapsed{transform:translate(calc(-100% + 44px),-50%)}
+.draft-team-toggle{position:absolute;top:12px;right:5px;width:36px;height:40px;padding:0;border:1px solid var(--gold);background:var(--paper);color:var(--gold);font:700 22px/1 var(--body);cursor:pointer}
+.draft-team-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .draft-team-overlay h2{margin:0 0 12px;font-family:var(--disp);font-size:22px;font-weight:500}
 .draft-team-budget{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}
 .draft-team-budget strong{color:var(--gold);font-family:var(--disp);font-size:24px;font-weight:500}
 .draft-team-roster{display:grid;gap:9px;list-style:none;padding:0;margin:0}
-.draft-team-player{display:grid;gap:4px;padding-top:9px;border-top:1px solid var(--line)}
+.draft-team-player{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:8px;padding-top:9px;border-top:1px solid var(--line)}
+.draft-team-avatar,.draft-team-avatar img{width:34px;height:34px;border-radius:50%;object-fit:cover}
+.draft-team-avatar{display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);background:var(--bg,#111013);color:var(--gold);font-family:var(--disp);font-size:16px}
+.draft-team-player-info{display:grid;min-width:0;gap:4px}
 .draft-team-player-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-.draft-team-player-values{display:grid;grid-template-columns:1fr 1fr;gap:8px;color:var(--muted);font-size:11px}
+.draft-team-player-discord,.draft-team-player-hours{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
+.draft-team-player-values{display:grid;grid-template-columns:1fr 1fr;gap:6px;color:var(--gold);font-size:10px}
 .draft-team-player-values strong{color:var(--gold);font-weight:600}
 .own-signup{margin-bottom:40px}
 .cap-banner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 30px}
@@ -94,7 +101,7 @@
   .signup-table .signup-person img,.signup-table .avatar{width:34px;height:34px}
   .signup-table .value-cell{font-size:20px}
 }
-@media(max-width:560px){.draft-team-overlay{top:auto;bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));transform:none;width:min(290px,calc(100vw - 16px));max-height:42vh;padding:12px}.draft-team-overlay h2{font-size:19px}.draft-team-budget{margin-bottom:8px;padding-bottom:7px}.draft-team-budget strong{font-size:21px}.draft-team-roster{gap:6px}.draft-team-player{gap:3px;padding-top:6px}.sortbar{align-items:flex-start;flex-direction:column}.sortbar label{width:100%;align-items:flex-start;flex-direction:column}.sortbar select{width:100%}.cap-banner{grid-template-columns:1fr}}
+@media(max-width:560px){.draft-team-overlay{top:auto;bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));transform:none;width:min(310px,calc(100vw - 16px));max-height:42vh;padding:12px 48px 12px 12px}.draft-team-overlay.is-collapsed{transform:translateX(calc(-100% + 44px))}.draft-team-toggle{top:8px;right:5px;width:34px;height:38px}.draft-team-overlay h2{font-size:19px}.draft-team-budget{margin-bottom:8px;padding-bottom:7px}.draft-team-budget strong{font-size:21px}.draft-team-roster{gap:6px}.draft-team-player{gap:7px;padding-top:6px}.sortbar{align-items:flex-start;flex-direction:column}.sortbar label{width:100%;align-items:flex-start;flex-direction:column}.sortbar select{width:100%}.cap-banner{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="season2-theme">
@@ -147,7 +154,10 @@
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 <div class="more" id="more" hidden></div>
-<aside id="draftTeamOverlay" class="draft-team-overlay" aria-label="Your draft team" role="status" aria-live="polite" hidden></aside>
+<aside id="draftTeamOverlay" class="draft-team-overlay" aria-label="Your draft team" role="status" aria-live="polite" hidden>
+  <button id="draftTeamToggle" class="draft-team-toggle" type="button" aria-controls="draftTeamPanelContent" aria-expanded="true" aria-label="Collapse team panel">←</button>
+  <div id="draftTeamPanelContent"></div>
+</aside>
 <dialog id="yourPickPopup" class="prompt-dialog" aria-labelledby="yourPickTitle">
   <h2 id="yourPickTitle">It’s your pick!</h2>
   <p>Choose a player from the list below.</p>
@@ -165,12 +175,15 @@
   const teamsBoard = document.getElementById('season2TeamsBoard');
   const draftNotice = document.getElementById('draftNotice');
   const draftTeamOverlay = document.getElementById('draftTeamOverlay');
+  const draftTeamPanelContent = document.getElementById('draftTeamPanelContent');
+  const draftTeamToggle = document.getElementById('draftTeamToggle');
   const yourPickPopup = document.getElementById('yourPickPopup');
   const select = document.getElementById('sort');
   const searchInput = document.getElementById('playerSearch');
   const signups = () => window.seasonSignups || [];
   let draftState = { active: false, showTeams: false, enableBuying: false, captainTeamId: '', captainSignupIds: [], currentTeamId: '', pickedSignupIds: [], pendingBuySignupIds: [], teamBudgets: {}, teams: [], picks: [] };
   let pollingDraft = false, pickingPlayer = false, signupRefreshPending = false, signupSearch = '', signupFilter = 'all';
+  let draftTeamPanelCollapsed = false;
   let wasYourTurn = false, observedTurnKey = '';
   const capFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   const averageValueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -181,13 +194,18 @@
   const updateDraftTeamOverlay = () => {
     if (!draftState.active || !draftState.captainTeamId) {
       draftTeamOverlay.hidden = true;
-      draftTeamOverlay.textContent = '';
+      draftTeamPanelContent.textContent = '';
+      draftTeamPanelCollapsed = false;
+      draftTeamOverlay.classList.remove('is-collapsed');
+      draftTeamToggle.textContent = '←';
+      draftTeamToggle.setAttribute('aria-label', 'Collapse team panel');
+      draftTeamToggle.setAttribute('aria-expanded', 'true');
       return;
     }
     const team = (draftState.teams || []).find(item => item.id === draftState.captainTeamId);
     if (!team) {
       draftTeamOverlay.hidden = true;
-      draftTeamOverlay.textContent = '';
+      draftTeamPanelContent.textContent = '';
       return;
     }
     const captain = team.captain && team.captain.id ? [team.captain] : [];
@@ -199,14 +217,27 @@
       ...(team.players || []).filter(player => player.id !== (team.captain || {}).id && !pickedIds.has(player.id)),
     ];
     const budget = draftState.teamBudgets[team.id];
-    draftTeamOverlay.innerHTML = `<h2>${MHL.esc(team.name || 'Your Team')}</h2>
+    draftTeamPanelContent.innerHTML = `<h2>${MHL.esc(team.name || 'Your Team')}</h2>
       <div class="draft-team-budget"><span>Remaining budget</span><strong>${MHL.esc(formatCap(budget))}</strong></div>
       ${players.length ? `<ul class="draft-team-roster">${players.map(player => `<li class="draft-team-player">
-        <strong class="draft-team-player-name">${MHL.esc(player.name || 'Unnamed player')}</strong>
-        <span class="draft-team-player-values"><span>Skater <strong>${MHL.esc(formatValue(player.skaterValue ?? player.value))}</strong></span>
-          <span>Goalie <strong>${MHL.esc(formatValue(player.goalieValue ?? player.value))}</strong></span></span>
+        <span class="draft-team-avatar">${player.photo
+          ? `<img src="${MHL.esc(player.photo)}" alt="" loading="lazy"><span hidden>${MHL.esc((player.name || '?').slice(0, 1).toUpperCase())}</span>`
+          : MHL.esc((player.name || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="draft-team-player-info"><strong class="draft-team-player-name">${MHL.esc(player.name || 'Unnamed player')}</strong>
+          <span class="draft-team-player-discord">Discord: ${MHL.esc(player.discord || '—')}</span>
+          <span class="draft-team-player-hours">Hours on Puck: ${Number(player.hours) || 0}</span>
+          <span class="draft-team-player-values"><span>Skater: <strong>${MHL.esc(formatValue(player.skaterValue ?? player.value))}</strong></span>
+            <span>Goalie: <strong>${MHL.esc(formatValue(player.goalieValue ?? player.value))}</strong></span></span></span>
       </li>`).join('')}</ul>` : '<p class="season2-team-empty">No players yet.</p>'}`;
+    draftTeamOverlay.classList.toggle('is-collapsed', draftTeamPanelCollapsed);
+    draftTeamToggle.textContent = draftTeamPanelCollapsed ? '→' : '←';
+    draftTeamToggle.setAttribute('aria-label', draftTeamPanelCollapsed ? 'Expand team panel' : 'Collapse team panel');
+    draftTeamToggle.setAttribute('aria-expanded', String(!draftTeamPanelCollapsed));
     draftTeamOverlay.hidden = false;
+    draftTeamOverlay.querySelectorAll('.draft-team-avatar img').forEach(image => image.addEventListener('error', () => {
+      image.hidden = true;
+      image.nextElementSibling.hidden = false;
+    }, { once: true }));
   };
   const drawCaps = site => {
     document.getElementById('iceCapValue').textContent = formatCap(site.iceCap);
@@ -524,6 +555,13 @@
   searchInput.addEventListener('input', () => {
     signupSearch = searchInput.value;
     draw();
+  });
+  draftTeamToggle.addEventListener('click', () => {
+    draftTeamPanelCollapsed = !draftTeamPanelCollapsed;
+    draftTeamOverlay.classList.toggle('is-collapsed', draftTeamPanelCollapsed);
+    draftTeamToggle.textContent = draftTeamPanelCollapsed ? '→' : '←';
+    draftTeamToggle.setAttribute('aria-label', draftTeamPanelCollapsed ? 'Expand team panel' : 'Collapse team panel');
+    draftTeamToggle.setAttribute('aria-expanded', String(!draftTeamPanelCollapsed));
   });
   document.getElementById('signupFilters').addEventListener('click', event => {
     const button = event.target.closest('button[data-filter]');

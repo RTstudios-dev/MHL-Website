@@ -721,30 +721,40 @@ const SANDBOX_RUNTIME = String.raw`(() => {
           const row = document.createElement('div');
           row.className = 'sandbox-request';
           const summary = document.createElement('span');
-          summary.textContent = String(request.playerName || 'Player') + ' · '
-            + String(request.teamName || 'Team') + ' · '
-            + (Number(request.value) / 1000000).toFixed(1) + 'M';
+          summary.textContent = request.type === 'trade'
+            ? 'Trade: ' + request.fromTeamName + ' offers ' + request.offeredPlayers.join(', ')
+              + ' for ' + request.toTeamName + ': ' + request.targetPlayers.join(', ')
+              + (request.status === 'pending_recipient' ? ' · Awaiting recipient captain' : ' · Awaiting league review')
+              + (request.message ? ' · ' + request.message : '')
+            : (request.type === 'sell' ? 'Sell: ' : 'Buy: ')
+              + String(request.playerName || 'Player') + ' · '
+              + String(request.teamName || 'Team') + ' · '
+              + (Number(request.value) / 1000000).toFixed(1) + 'M';
           const buttons = document.createElement('div');
           buttons.className = 'sandbox-request-actions';
-          [['accept', 'Approve'], ['reject', 'Deny']].forEach(([action, label]) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = label;
-            button.addEventListener('click', async () => {
-              button.disabled = true;
-              try {
-                await callJson('/api/admin/league-requests/respond', {
-                  method: 'POST',
-                  body: JSON.stringify({ requestId: request.id, action }),
-                });
-                await loadState();
-              } catch (error) {
-                button.disabled = false;
-                showError(error);
-              }
+          if (request.status === 'pending_admin') {
+            [['accept', 'Approve'], ['reject', 'Deny']].forEach(([action, label]) => {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.textContent = label;
+              button.addEventListener('click', async () => {
+                button.disabled = true;
+                try {
+                  await callJson('/api/admin/league-requests/respond', {
+                    method: 'POST',
+                    body: JSON.stringify({ requestId: request.id, action }),
+                  });
+                  await loadState();
+                } catch (error) {
+                  button.disabled = false;
+                  showError(error);
+                }
+              });
+              buttons.append(button);
             });
-            buttons.append(button);
-          });
+          } else {
+            buttons.textContent = 'Awaiting recipient captain';
+          }
           row.append(summary, buttons);
           requests.append(row);
         });
@@ -4089,13 +4099,39 @@ const handleRequest = async (req, res) => {
       const firstCaptain = sandbox.accounts.captains.find(account =>
         firstTeam && firstTeam.captainSignupId === account.id);
       const pendingRequests = (data.leagueTransferRequests || [])
-        .filter(request => request.type === 'buy' && request.status === 'pending_admin')
-        .map(request => ({
-          id: request.id,
-          playerName: data.signups.find(signup => signup.id === request.signupId)?.name || 'Unknown player',
-          teamName: data.season2Teams.find(team => team.id === request.fromTeamId)?.name || 'Unknown team',
-          value: request.price,
-        }));
+        .filter(request => (
+          ['buy', 'sell'].includes(request.type) && request.status === 'pending_admin'
+        ) || (
+          request.type === 'trade' && ['pending_recipient', 'pending_admin'].includes(request.status)
+        ))
+        .map(request => {
+          if (request.type === 'trade') {
+            const fromTeam = data.season2Teams.find(team => team.id === request.fromTeamId);
+            const toTeam = data.season2Teams.find(team => team.id === request.toTeamId);
+            const playerNames = ids => ids.map(id =>
+              data.signups.find(item => item.id === id)?.name || 'Unknown player');
+            return {
+              id: request.id,
+              type: request.type,
+              status: request.status,
+              fromTeamName: fromTeam ? fromTeam.name : 'Unknown team',
+              toTeamName: toTeam ? toTeam.name : 'Unknown team',
+              offeredPlayers: playerNames(request.offeredPlayerIds),
+              targetPlayers: playerNames(request.targetPlayerIds),
+              message: request.message || '',
+            };
+          }
+          const signupId = request.type === 'sell' ? request.playerId : request.signupId;
+          const signup = data.signups.find(item => item.id === signupId);
+          return {
+            id: request.id,
+            type: request.type,
+            status: request.status,
+            playerName: signup ? signup.name : 'Unknown player',
+            teamName: data.season2Teams.find(team => team.id === request.fromTeamId)?.name || 'Unknown team',
+            value: request.type === 'sell' ? signup ? draftPrice(signup) : 0 : request.price,
+          };
+        });
       return send(res, 200, {
         pendingRequests,
         captains: sandbox.accounts.captains.map(({ key, id, name }) => ({ key, id, name })),
@@ -4753,6 +4789,9 @@ const handleRequest = async (req, res) => {
       const teams = data.season2Teams.map(item => ({
         id: item.id,
         name: item.name,
+        short: item.short || '',
+        color: item.color || '',
+        logo: item.logo || '',
         remainingBudget: transferRemainingBudget(data, item.id),
         players: data.signups
           .filter(signup => signup.team === item.id && draftPrice(signup) > 0)
@@ -5011,6 +5050,8 @@ const handleRequest = async (req, res) => {
       const publicSignup = item => ({
         id: item.id,
         name: item.name,
+        discord: item.discord || '',
+        hours: Number(item.hours) || 0,
         photo: item.photo || '',
         skaterValue: signupValues(item).skaterValue,
         goalieValue: signupValues(item).goalieValue,

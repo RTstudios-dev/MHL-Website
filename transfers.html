@@ -47,8 +47,13 @@
   };
   const playerPrice = player => Math.max(Number(player.skaterValue) || 0, Number(player.goalieValue) || 0);
   const playerCanTransfer = player => playerPrice(player) > 0;
-  const playerResultButton = (player, teamName = '') => {
+  const teamIdentity = (team, className = 'transfer-team-identity') => team
+    ? `<span class="${className}">${MHL.badge(team)}<strong>${esc(team.name || 'Unknown team')}</strong></span>`
+    : '';
+  const playerResultButton = player => {
     const name = player.name || 'Unnamed player';
+    const playerTeam = (state.teams || []).find(team => team.id === player.teamId);
+    const otherTeam = playerTeam && playerTeam.id !== state.team.id ? playerTeam : null;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'transfer-player-result';
@@ -60,9 +65,9 @@
     </span>
     <span class="home-player-result-text">
       <strong>${esc(name)}</strong>
+      ${otherTeam ? teamIdentity(otherTeam) : ''}
       <small>Discord: ${esc(player.discord || 'username unavailable')}</small>
       <small>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)}</small>
-      ${teamName ? `<small>Team: ${esc(teamName)}</small>` : ''}
     </span>`;
     const image = button.querySelector('.home-player-result-avatar img');
     if (image) image.addEventListener('error', () => {
@@ -117,7 +122,7 @@
       return;
     }
     matches.forEach(player => {
-      const button = playerResultButton(player, player.teamName);
+      const button = playerResultButton(player);
       button.onclick = () => onSelect(player);
       results.append(button);
     });
@@ -393,8 +398,19 @@
         cancel.onclick = async () => { try { await api('/api/captain/transfers/cancel', { method: 'POST', body: JSON.stringify({ requestId: request.id }) }); await load(); } catch (error) { alert(error.message); } };
         row.insertAdjacentHTML('beforeend', `<div><strong>${title}</strong><span>Awaiting league admin</span></div>`); row.append(cancel);
       } else {
-        title = `${esc(request.fromTeamName)} offers ${request.offeredPlayers.map(player => esc(player.name)).join(', ') || 'players'} for ${request.targetPlayers.map(player => esc(player.name)).join(', ') || 'players'}`;
-        row.insertAdjacentHTML('beforeend', `<div><strong>${title}</strong>${request.message ? `<span>${esc(request.message)}</span>` : ''}<span>${request.status === 'pending_recipient' ? `Pending your response in ${esc(state.team.name)}` : 'Awaiting league admin'}</span></div>`);
+        const fromTeam = state.teams.find(team => team.id === request.fromTeamId);
+        const toTeam = state.teams.find(team => team.id === request.toTeamId);
+        const requestTeam = (team, fallbackName, players) => `<span class="transfer-request-team">
+          ${team ? MHL.badge(team) : ''}
+          <span><strong>${esc(team ? team.name : fallbackName || 'Unknown team')}</strong>
+            <small>${players.map(player => esc(player.name)).join(', ') || 'players'}</small></span>
+        </span>`;
+        const tradeSummary = `<span class="transfer-request-teams">
+          ${requestTeam(fromTeam, request.fromTeamName, request.offeredPlayers)}
+          <span>offers for</span>
+          ${requestTeam(toTeam, request.toTeamName, request.targetPlayers)}
+        </span>`;
+        row.insertAdjacentHTML('beforeend', `<div><strong>Trade proposal</strong>${tradeSummary}${request.message ? `<span>${esc(request.message)}</span>` : ''}<span>${request.status === 'pending_recipient' ? `Pending your response in ${esc(state.team.name)}` : 'Awaiting league admin'}</span></div>`);
         if (request.status === 'pending_recipient' && request.toTeamId === state.team.id) {
           for (const [action, label, cls] of [['accept', 'Accept', 'btn sm'], ['decline', 'Decline', 'btn del sm']]) {
             const button = document.createElement('button'); button.type = 'button'; button.className = cls; button.textContent = label;
