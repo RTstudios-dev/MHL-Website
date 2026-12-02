@@ -109,6 +109,15 @@
   <div class="cap-item"><span>Ice Cap €</span><strong id="iceCapValue">€0</strong></div>
   <div class="cap-item"><span>Team Cap €</span><strong id="teamCapValue">€0</strong></div>
 </section>
+<div class="player-stats-controls">
+  <div class="player-stats-filter-row">
+    <div class="player-filter" role="group" aria-label="Player filter" id="signupFilters">
+      <button type="button" data-filter="all" aria-pressed="true">All Players</button>
+      <button type="button" data-filter="goalie" aria-pressed="false">Goalies</button>
+      <button type="button" data-filter="skater" aria-pressed="false">Skaters</button>
+    </div>
+  </div>
+</div>
 <div class="sortbar">
   <p id="count" class="note" style="margin:0"></p>
   <label for="sort">Sort signups
@@ -154,7 +163,7 @@
   const searchInput = document.getElementById('playerSearch');
   const signups = () => window.seasonSignups || [];
   let draftState = { active: false, showTeams: false, enableBuying: false, captainTeamId: '', captainSignupIds: [], currentTeamId: '', pickedSignupIds: [], pendingBuySignupIds: [], teamBudgets: {}, teams: [], picks: [] };
-  let pollingDraft = false, pickingPlayer = false, signupRefreshPending = false, signupSearch = '';
+  let pollingDraft = false, pickingPlayer = false, signupRefreshPending = false, signupSearch = '', signupFilter = 'all';
   let wasYourTurn = false, observedTurnKey = '';
   const capFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   const averageValueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -288,10 +297,17 @@
     const captainIds = new Set(draftState.captainSignupIds || []);
     const availableSignups = signups().filter(player =>
       !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
-    const list = availableSignups.filter(player => player.id !== ownSignupId && (!query || [
-      player.name, player.discord, player.position, player.captain,
-      (teams.find(team => team.id === player.team) || {}).name,
-    ].some(value => String(value || '').toLocaleLowerCase().includes(query))));
+    const list = availableSignups.filter(player => {
+      const position = String(player.position || '').toLocaleLowerCase();
+      const matchesPosition = signupFilter === 'all' || (signupFilter === 'goalie'
+        ? position === 'goalie' || position === 'flexible'
+        : position !== 'goalie');
+      const matchesSearch = !query || [
+        player.name, player.discord, player.position, player.captain,
+        (teams.find(team => team.id === player.team) || {}).name,
+      ].some(value => String(value || '').toLocaleLowerCase().includes(query));
+      return player.id !== ownSignupId && matchesPosition && matchesSearch;
+    });
     const byName = (a, b) => a.name.localeCompare(b.name) || a.discord.localeCompare(b.discord);
     const captainRank = { Yes: 0, Maybe: 1, No: 2 };
     const valueOf = player => Math.max(Number(player.skaterValue ?? player.value) || 0, Number(player.goalieValue ?? player.value) || 0);
@@ -317,6 +333,8 @@
     if (!list.length) {
       host.innerHTML = query
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
+        : signupFilter !== 'all' && availableSignups.length
+          ? MHL.empty('No players match your filter', 'Try another player filter.')
         : signups().length
           ? MHL.empty('No unassigned players to show', 'Players disappear from this list after they are assigned to a team.')
           : MHL.empty('No Season 2 signups yet', 'Use Sign Up Here to add the first player.');
@@ -474,6 +492,14 @@
   }
   searchInput.addEventListener('input', () => {
     signupSearch = searchInput.value;
+    draw();
+  });
+  document.getElementById('signupFilters').addEventListener('click', event => {
+    const button = event.target.closest('button[data-filter]');
+    if (!button) return;
+    signupFilter = button.dataset.filter;
+    document.getElementById('signupFilters').querySelectorAll('button').forEach(item =>
+      item.setAttribute('aria-pressed', String(item === button)));
     draw();
   });
   select.addEventListener('change', draw);
