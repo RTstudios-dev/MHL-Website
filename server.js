@@ -85,10 +85,18 @@ const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif
 const UPLOAD_RE = /^\/uploads\/[a-f0-9]{16}\.(png|jpg|webp|gif)$/;
 const BADGE_UPLOAD_RE = /^\/uploads\/[a-f0-9]{16}\.png$/;
 const PLAYER_ANTHEM_FILE_RE = /^[a-f0-9]{16}\.mp4$/;
+const PLAYER_ANTHEM_PREVIEW_FILE_RE = /^[a-f0-9]{16}\.(png|jpg|webp)$/;
+const PLAYER_ANTHEM_ID_RE = /^[a-f0-9]{16}$/;
 const uploadFile = urlPath => path.join(DATA_DIR, urlPath);
 const sandboxUpload = urlPath => {
   const sandbox = currentSandbox();
   return sandbox && sandbox.uploads.get(urlPath);
+};
+const readPlayerAnthemAsset = file => {
+  const inSandbox = sandboxUpload('/uploads/' + file);
+  if (inSandbox) return inSandbox;
+  const filePath = path.join(UPLOAD_DIR, file);
+  return fs.existsSync(filePath) ? fs.readFileSync(filePath) : null;
 };
 const uploadExists = urlPath => !!sandboxUpload(urlPath) || fs.existsSync(uploadFile(urlPath));
 const storeUpload = (name, buffer) => {
@@ -106,7 +114,8 @@ const storeUpload = (name, buffer) => {
   sandbox.uploads.set('/uploads/' + name, buffer);
 };
 const removePlayerAnthemFile = file => {
-  if (!PLAYER_ANTHEM_FILE_RE.test(String(file || ''))) return;
+  if (!PLAYER_ANTHEM_FILE_RE.test(String(file || '')) &&
+      !PLAYER_ANTHEM_PREVIEW_FILE_RE.test(String(file || ''))) return;
   const sandbox = currentSandbox();
   if (sandbox) {
     sandbox.uploads.delete('/uploads/' + file);
@@ -1055,6 +1064,43 @@ const send = (res, code, body, type = 'application/json', extra = {}) => {
   });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 };
+const sendMp4Buffer = (req, res, buffer) => {
+  const baseHeaders = {
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, no-store',
+  };
+  const range = String(req.headers.range || '').match(/^bytes=(\d*)-(\d*)$/);
+  if (req.headers.range && !range)
+    return send(res, 416, { error: 'Invalid video byte range.' }, 'application/json', {
+      ...baseHeaders,
+      'Content-Range': `bytes */${buffer.length}`,
+    });
+  if (!range)
+    return send(res, 200, buffer, 'video/mp4', {
+      ...baseHeaders,
+      'Content-Length': buffer.length,
+    });
+  let start = range[1] ? Number(range[1]) : 0;
+  let end = range[2] ? Number(range[2]) : buffer.length - 1;
+  if (!range[1] && range[2]) {
+    const suffixLength = Number(range[2]);
+    start = Math.max(0, buffer.length - suffixLength);
+    end = buffer.length - 1;
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+      start < 0 || end < start || start >= buffer.length)
+    return send(res, 416, { error: 'Invalid video byte range.' }, 'application/json', {
+      ...baseHeaders,
+      'Content-Range': `bytes */${buffer.length}`,
+    });
+  end = Math.min(end, buffer.length - 1);
+  const partial = buffer.subarray(start, end + 1);
+  return send(res, 206, partial, 'video/mp4', {
+    ...baseHeaders,
+    'Content-Length': partial.length,
+    'Content-Range': `bytes ${start}-${end}/${buffer.length}`,
+  });
+};
 const readRaw = (req, max = 300_000) => new Promise((resolve, reject) => {
   let size = 0; const chunks = [];
   req.on('data', c => { size += c.length; if (size > max) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
@@ -1085,6 +1131,44 @@ const readRawLimited = (req, max) => new Promise((resolve, reject) => {
     if (!tooLarge) reject(error);
   });
 });
+const parseMultipart = (buffer, contentType) => {
+  const boundaryMatch = String(contentType || '').match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  const boundary = boundaryMatch && (boundaryMatch[1] || boundaryMatch[2]).trim();
+  if (!boundary || boundary.length > 70 || !/^[A-Za-z0-9'()+_,./:=?-]+$/.test(boundary))
+    throw new Error('The upload form is missing a valid multipart boundary.');
+  const marker = Buffer.from('--' + boundary);
+  const nextMarker = Buffer.from('\r\n--' + boundary);
+  const parts = new Map();
+  let offset = 0;
+  if (!buffer.subarray(0, marker.length).equals(marker))
+    throw new Error('The upload form is malformed.');
+  while (offset < buffer.length) {
+    if (!buffer.subarray(offset, offset + marker.length).equals(marker))
+      throw new Error('The upload form is malformed.');
+    offset += marker.length;
+    if (buffer.subarray(offset, offset + 2).toString() === '--') break;
+    if (buffer.subarray(offset, offset + 2).toString() !== '\r\n')
+      throw new Error('The upload form is malformed.');
+    offset += 2;
+    const headersEnd = buffer.indexOf(Buffer.from('\r\n\r\n'), offset);
+    if (headersEnd < 0) throw new Error('The upload form is malformed.');
+    const headers = buffer.toString('latin1', offset, headersEnd);
+    const disposition = headers.match(/content-disposition:\s*form-data;[^\r\n]*\bname="([^"]+)"/i);
+    if (!disposition) throw new Error('The upload form contains an unnamed field.');
+    const name = disposition[1];
+    if (parts.has(name)) throw new Error('The upload form contains duplicate fields.');
+    const dataStart = headersEnd + 4;
+    const boundaryStart = buffer.indexOf(nextMarker, dataStart);
+    if (boundaryStart < 0) throw new Error('The upload form is malformed.');
+    const typeMatch = headers.match(/content-type:\s*([^\r\n]+)/i);
+    parts.set(name, {
+      buffer: buffer.subarray(dataStart, boundaryStart),
+      contentType: typeMatch ? typeMatch[1].trim().toLowerCase() : '',
+    });
+    offset = boundaryStart + 2;
+  }
+  return parts;
+};
 
 // clean up whatever the admin page sends
 const readBody = async (req, max = 1_000_000) => (await readRaw(req, max)).toString();
@@ -1118,6 +1202,8 @@ const MHL_PRO_STATUSES = new Set([
 ]);
 const cleanMhlProDisplayName = value =>
   String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+const cleanMhlProAnthemName = value =>
+  String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
 const mhlProPublicOrigin = () => {
   try {
     const origin = new URL(MHL_PRO_PUBLIC_ORIGIN);
@@ -1248,15 +1334,45 @@ const normalizeMhlPro = raw => {
   const playerAnthems = (Array.isArray(source.playerAnthems) ? source.playerAnthems : [])
     .map(anthem => {
       const item = anthem && typeof anthem === 'object' ? anthem : {};
+      const file = PLAYER_ANTHEM_FILE_RE.test(String(item.file || '')) ? String(item.file) : '';
+      const start = Number(item.trimStart);
+      const end = Number(item.trimEnd);
+      const trimStart = Number.isFinite(start) ? Math.max(0, Math.min(start, 86_400)) : 0;
+      const trimEnd = Number.isFinite(end) && end > trimStart
+        ? Math.min(end, trimStart + 15, 86_400) : Math.min(trimStart + 15, 86_400);
       return {
+        id: PLAYER_ANTHEM_ID_RE.test(String(item.id || ''))
+          ? String(item.id) : file.slice(0, 16),
         steamId: /^\d{17}$/.test(String(item.steamId || '')) ? String(item.steamId) : '',
         signupId: str(item.signupId, 40),
-        file: PLAYER_ANTHEM_FILE_RE.test(String(item.file || '')) ? String(item.file) : '',
+        file,
+        previewFile: PLAYER_ANTHEM_PREVIEW_FILE_RE.test(String(item.previewFile || ''))
+          ? String(item.previewFile) : '',
+        displayName: cleanMhlProAnthemName(item.displayName) || 'Player Anthem',
+        visibility: item.visibility === 'private' ? 'private' : 'public',
+        trimStart,
+        trimEnd,
+        active: item.active === true,
+        createdAt: str(item.createdAt, 40) || str(item.updatedAt, 40),
         updatedAt: str(item.updatedAt, 40),
       };
     })
     .filter(anthem => anthem.steamId && anthem.file)
     .slice(-5000);
+  const activeBySteamId = new Map();
+  for (const anthem of playerAnthems) {
+    if (anthem.active) activeBySteamId.set(anthem.steamId, anthem);
+  }
+  const anthemsBySteamId = new Map();
+  for (const anthem of playerAnthems) {
+    const items = anthemsBySteamId.get(anthem.steamId) || [];
+    items.push(anthem);
+    anthemsBySteamId.set(anthem.steamId, items);
+  }
+  for (const [steamId, anthems] of anthemsBySteamId) {
+    const active = activeBySteamId.get(steamId) || anthems[anthems.length - 1];
+    for (const anthem of anthems) anthem.active = anthem === active;
+  }
   return {
     donationPerks: normalizePerks(source.donationPerks),
     tiers,
@@ -2146,6 +2262,11 @@ const isInPlayerGroup = (data, signup, groupId) => {
   const linkedPlayer = (data.players || []).find(player => player.signupId === signup.id);
   return !!linkedPlayer && group.playerIds.includes(linkedPlayer.id);
 };
+const isPlayerAnthemEligible = (data, signup, req) => !!signup && (
+  isSandboxPreviewPlayer(req, signup) ||
+  isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
+  isInPlayerGroup(data, signup, 'mhl-pro-elite') ||
+  lifetimeDonationsCentsForSignup(data, signup) >= MHL_PRO_ANTHEM_DONATION_MINIMUM);
 const matchesPlayerGroupRequirements = (data, signup, item) => {
   const groupIds = Array.isArray(item.playerGroupIds) ? item.playerGroupIds : [];
   return !groupIds.length || groupIds.some(groupId => isInPlayerGroup(data, signup, groupId));
@@ -4813,13 +4934,31 @@ const handleRequest = async (req, res) => {
       const steamId = signup ? signupSteamId(signup) : '';
       const donationTotal = signup
         ? lifetimeDonationsCentsForSignup(data, signup) : 0;
-      const anthemEligible = !!signup && (
-        sandboxPreview ||
-        isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
-        isInPlayerGroup(data, signup, 'mhl-pro-elite') ||
-        donationTotal >= MHL_PRO_ANTHEM_DONATION_MINIMUM);
-      const anthem = steamId && data.mhlPro.playerAnthems
-        .find(item => item.steamId === steamId);
+      const anthemEligible = isPlayerAnthemEligible(data, signup, req);
+      const playerAnthems = steamId ? data.mhlPro.playerAnthems
+        .filter(item => item.steamId === steamId) : [];
+      const activeAnthem = playerAnthems.find(item => item.active) || null;
+      const anthemView = (anthem, owner) => {
+        const authorSignup = data.signups.find(item =>
+          item.id === anthem.signupId || signupSteamId(item) === anthem.steamId);
+        const view = {
+          id: anthem.id,
+          displayName: anthem.displayName,
+          author: authorSignup ? cleanMhlProDisplayName(authorSignup.name) : 'MHL Pro Player',
+          trimStart: anthem.trimStart,
+          trimEnd: anthem.trimEnd,
+          visibility: anthem.visibility,
+          active: anthem.active,
+          updatedAt: anthem.updatedAt,
+          mediaUrl: `/api/mhl-pro/anthems/${anthem.id}/media`,
+          previewUrl: anthem.previewFile ? `/api/mhl-pro/anthems/${anthem.id}/cover` : '',
+        };
+        if (!owner) {
+          delete view.visibility;
+          delete view.active;
+        }
+        return view;
+      };
       const response = {
         canAccess: true,
         canManageGroups,
@@ -4831,9 +4970,17 @@ const handleRequest = async (req, res) => {
           donationTotal,
         } : null,
         anthemEligible,
-        anthem: anthem ? {
-          url: anthemEligible ? `/api/mod/player-anthem/asset/${steamId}` : '',
+        anthem: activeAnthem ? {
+          url: anthemEligible
+            ? `/api/mod/player-anthem/asset/${activeAnthem.id}` : '',
         } : null,
+        myAnthems: playerAnthems
+          .slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .map(anthem => anthemView(anthem, true)),
+        publishedAnthems: data.mhlPro.playerAnthems
+          .filter(anthem => anthem.visibility === 'public')
+          .slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .map(anthem => anthemView(anthem, false)),
       };
       if (canManageGroups) {
         response.groups = groups;
@@ -4854,8 +5001,7 @@ const handleRequest = async (req, res) => {
       }
       return send(res, 200, response);
     }
-    if ((p === '/api/mhl-pro/panel/anthem' && req.method === 'POST') ||
-        (p === '/api/mhl-pro/panel/anthem' && req.method === 'DELETE')) {
+    if (p === '/api/mhl-pro/panel/anthems' && req.method === 'POST') {
       const player = playerSession(req);
       if (!player) return send(res, 401, { error: 'Sign in with Steam before managing your anthem.' });
       const origin = requestOrigin(req);
@@ -4866,52 +5012,181 @@ const handleRequest = async (req, res) => {
       const steamId = signup && signupSteamId(signup);
       if (!signup || !steamId)
         return send(res, 403, { error: 'Link your Steam account to a player signup before managing an anthem.' });
-      const donationTotal = lifetimeDonationsCentsForSignup(data, signup);
-      const anthemEligible = isSandboxPreviewPlayer(req, signup) ||
-        isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
-        isInPlayerGroup(data, signup, 'mhl-pro-elite') ||
-        donationTotal >= MHL_PRO_ANTHEM_DONATION_MINIMUM;
-      if (req.method === 'POST' && !anthemEligible)
+      if (!isPlayerAnthemEligible(data, signup, req))
         return send(res, 403, { error: 'Player anthems are available to MHL Pro Deluxe, Elite, and players with at least €15 in linked lifetime donations.' });
 
-      const existing = data.mhlPro.playerAnthems.find(item => item.steamId === steamId);
-      if (req.method === 'DELETE') {
-        data.mhlPro.playerAnthems = data.mhlPro.playerAnthems
-          .filter(item => item.steamId !== steamId);
-        writeData(data);
-        if (existing) removePlayerAnthemFile(existing.file);
-        return send(res, 200, { ok: true });
-      }
-
-      const contentType = String(req.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
-      if (contentType !== 'video/mp4')
-        return send(res, 400, { error: 'Upload an MP4 video file.' });
-      let buffer;
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      if (!contentType.startsWith('multipart/form-data;'))
+        return send(res, 400, { error: 'Upload your anthem using the panel form.' });
+      let parts;
       try {
-        buffer = await readRawLimited(req, 20_000_000);
+        const buffer = await readRawLimited(req, 23_000_000);
+        parts = parseMultipart(buffer, contentType);
       } catch (error) {
         if (error && error.statusCode === 413)
-          return send(res, 413, { error: 'MP4 file too large (max 20 MB).' });
-        throw error;
+          return send(res, 413, { error: 'The upload is too large. MP4 files must be up to 20 MB and artwork up to 2 MB.' });
+        return send(res, 400, { error: error.message || 'The upload form could not be read.' });
       }
-      if (buffer.length < 12 || buffer.slice(4, 8).toString('ascii') !== 'ftyp')
+      const video = parts.get('video');
+      if (!video || video.buffer.length < 12 ||
+          video.buffer.length > 20_000_000 ||
+          video.contentType !== 'video/mp4' ||
+          video.buffer.slice(4, 8).toString('ascii') !== 'ftyp')
         return send(res, 400, { error: 'The uploaded file is not a valid MP4 video.' });
+      const displayName = cleanMhlProAnthemName(parts.get('displayName')?.buffer.toString('utf8'));
+      if (!displayName) return send(res, 400, { error: 'Enter a display name for your anthem.' });
+      const visibility = parts.get('visibility')?.buffer.toString('utf8');
+      if (visibility !== 'private' && visibility !== 'public')
+        return send(res, 400, { error: 'Choose whether your anthem is private or public.' });
+      const trimStart = Number(parts.get('trimStart')?.buffer.toString('utf8'));
+      const trimEnd = Number(parts.get('trimEnd')?.buffer.toString('utf8'));
+      if (!Number.isFinite(trimStart) || !Number.isFinite(trimEnd) ||
+          trimStart < 0 || trimEnd <= trimStart || trimEnd - trimStart > 15 ||
+          trimEnd > 86_400)
+        return send(res, 400, { error: 'Choose an anthem segment that is no longer than 15 seconds.' });
+      const preview = parts.get('preview');
+      const previewExt = preview && sniff(preview.buffer);
+      if (preview && (preview.buffer.length > 2_000_000 ||
+          !['png', 'jpg', 'webp'].includes(previewExt) ||
+          preview.contentType !== IMG_TYPES[previewExt]))
+        return send(res, 400, { error: 'Artwork must be a PNG, JPG, or WEBP image up to 2 MB.' });
+      const id = crypto.randomBytes(8).toString('hex');
       const file = crypto.randomBytes(8).toString('hex') + '.mp4';
+      const previewFile = preview ? crypto.randomBytes(8).toString('hex') + '.' + previewExt : '';
+      const storedFiles = [];
       try {
-        storeUpload(file, buffer);
+        storeUpload(file, video.buffer);
+        storedFiles.push(file);
+        if (preview) {
+          storeUpload(previewFile, preview.buffer);
+          storedFiles.push(previewFile);
+        }
       } catch (error) {
+        storedFiles.forEach(removePlayerAnthemFile);
         return send(res, error.statusCode || 500, { error: error.message });
       }
-      data.mhlPro.playerAnthems = data.mhlPro.playerAnthems.filter(item => item.steamId !== steamId);
+      const updatedAt = new Date().toISOString();
+      data.mhlPro.playerAnthems.forEach(anthem => {
+        if (anthem.steamId === steamId) anthem.active = false;
+      });
       data.mhlPro.playerAnthems.push({
+        id,
         steamId,
         signupId: signup.id,
         file,
-        updatedAt: new Date().toISOString(),
+        previewFile,
+        displayName,
+        visibility,
+        trimStart,
+        trimEnd,
+        active: true,
+        createdAt: updatedAt,
+        updatedAt,
       });
+      try {
+        writeData(data);
+      } catch (error) {
+        storedFiles.forEach(removePlayerAnthemFile);
+        throw error;
+      }
+      return send(res, 200, { ok: true, id });
+    }
+    const anthemActionMatch = p.match(/^\/api\/mhl-pro\/panel\/anthems\/([a-f0-9]{16})(?:\/(active|visibility))?$/);
+    if (anthemActionMatch && ['POST', 'DELETE'].includes(req.method)) {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam before managing your anthem.' });
+      const origin = requestOrigin(req);
+      if (!origin || req.headers.origin !== origin)
+        return send(res, 403, { error: 'Manage your anthem from the MHL Pro Panel.' });
+      const data = readData();
+      const signup = signupForPlayer(data, player);
+      const steamId = signup && signupSteamId(signup);
+      if (!signup || !steamId)
+        return send(res, 403, { error: 'Link your Steam account to a player signup before managing an anthem.' });
+      const id = anthemActionMatch[1];
+      const action = anthemActionMatch[2] || '';
+      const anthem = data.mhlPro.playerAnthems.find(item =>
+        item.id === id && item.steamId === steamId);
+      if (!anthem) return send(res, 404, { error: 'Player anthem not found.' });
+      if (req.method === 'DELETE') {
+        data.mhlPro.playerAnthems = data.mhlPro.playerAnthems
+          .filter(item => item.id !== id || item.steamId !== steamId);
+        if (anthem.active) {
+          const nextActive = data.mhlPro.playerAnthems
+            .filter(item => item.steamId === steamId)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+          if (nextActive) nextActive.active = true;
+        }
+        writeData(data);
+        removePlayerAnthemFile(anthem.file);
+        removePlayerAnthemFile(anthem.previewFile);
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'active') {
+        data.mhlPro.playerAnthems.forEach(item => {
+          if (item.steamId === steamId) item.active = item.id === id;
+        });
+      } else if (action === 'visibility') {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req, 5000));
+        } catch {
+          return send(res, 400, { error: 'The visibility request is invalid.' });
+        }
+        if (body.visibility !== 'private' && body.visibility !== 'public')
+          return send(res, 400, { error: 'Choose whether your anthem is private or public.' });
+        anthem.visibility = body.visibility;
+      } else {
+        return send(res, 404, { error: 'Player anthem action not found.' });
+      }
+      anthem.updatedAt = new Date().toISOString();
       writeData(data);
-      if (existing) removePlayerAnthemFile(existing.file);
-      return send(res, 200, { ok: true, url: `/api/mod/player-anthem/asset/${steamId}` });
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/mhl-pro/panel/anthem' && req.method === 'DELETE') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam before managing your anthem.' });
+      const origin = requestOrigin(req);
+      if (!origin || req.headers.origin !== origin)
+        return send(res, 403, { error: 'Manage your anthem from the MHL Pro Panel.' });
+      const data = readData();
+      const signup = signupForPlayer(data, player);
+      const steamId = signup && signupSteamId(signup);
+      if (!signup || !steamId)
+        return send(res, 403, { error: 'Link your Steam account to a player signup before managing an anthem.' });
+      const removed = data.mhlPro.playerAnthems.filter(item => item.steamId === steamId);
+      data.mhlPro.playerAnthems = data.mhlPro.playerAnthems
+        .filter(item => item.steamId !== steamId);
+      writeData(data);
+      removed.forEach(anthem => {
+        removePlayerAnthemFile(anthem.file);
+        removePlayerAnthemFile(anthem.previewFile);
+      });
+      return send(res, 200, { ok: true });
+    }
+    const anthemAssetMatch = p.match(/^\/api\/mhl-pro\/anthems\/([a-f0-9]{16})\/(media|cover)$/);
+    if (anthemAssetMatch && req.method === 'GET') {
+      const [, id, assetType] = anthemAssetMatch;
+      const data = readData();
+      const anthem = data.mhlPro.playerAnthems.find(item => item.id === id);
+      const player = playerSession(req);
+      const signup = player && signupForPlayer(data, player);
+      const owner = !!signup && signupSteamId(signup) === (anthem && anthem.steamId);
+      if (!anthem || (anthem.visibility === 'private' && !owner))
+        return send(res, 404, { error: 'Player anthem not found.' });
+      const file = assetType === 'media' ? anthem.file : anthem.previewFile;
+      if (!file || (assetType === 'media'
+        ? !PLAYER_ANTHEM_FILE_RE.test(file)
+        : !PLAYER_ANTHEM_PREVIEW_FILE_RE.test(file)))
+        return send(res, 404, { error: 'Player anthem asset not found.' });
+      const buffer = readPlayerAnthemAsset(file);
+      if (!buffer) return send(res, 404, { error: 'Player anthem asset not found.' });
+      if (assetType === 'media') return sendMp4Buffer(req, res, buffer);
+      const ext = path.extname(file).slice(1);
+      return send(res, 200, buffer, IMG_TYPES[ext], {
+        'Cache-Control': 'private, no-store',
+        'Content-Length': buffer.length,
+      });
     }
     const anthemMatch = p.match(/^\/api\/mod\/player-anthem\/(\d{17})$/);
     if (anthemMatch && req.method === 'GET') {
@@ -4919,70 +5194,33 @@ const handleRequest = async (req, res) => {
       const data = readData();
       const signup = data.signups.find(item => signupSteamId(item) === steamId);
       if (!signup) return send(res, 404, { error: 'Player anthem not found.' });
-      const donationTotal = lifetimeDonationsCentsForSignup(data, signup);
-      const eligible = isSandboxPreviewPlayer(req, signup) ||
-        isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
-        isInPlayerGroup(data, signup, 'mhl-pro-elite') ||
-        donationTotal >= MHL_PRO_ANTHEM_DONATION_MINIMUM;
-      const anthem = data.mhlPro.playerAnthems.find(item => item.steamId === steamId);
+      const eligible = isPlayerAnthemEligible(data, signup, req);
+      const anthem = data.mhlPro.playerAnthems.find(item =>
+        item.steamId === steamId && item.active);
       if (!eligible || !anthem || !PLAYER_ANTHEM_FILE_RE.test(anthem.file))
         return send(res, 404, { error: 'Player anthem not found.' });
-      return send(res, 200, { url: `/api/mod/player-anthem/asset/${steamId}` });
-    }
-    const anthemAssetMatch = p.match(/^\/api\/mod\/player-anthem\/asset\/(\d{17})$/);
-    if (anthemAssetMatch && req.method === 'GET') {
-      const steamId = anthemAssetMatch[1];
-      const data = readData();
-      const signup = data.signups.find(item => signupSteamId(item) === steamId);
-      if (!signup) return send(res, 404, { error: 'Player anthem not found.' });
-      const donationTotal = lifetimeDonationsCentsForSignup(data, signup);
-      const eligible = isSandboxPreviewPlayer(req, signup) ||
-        isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
-        isInPlayerGroup(data, signup, 'mhl-pro-elite') ||
-        donationTotal >= MHL_PRO_ANTHEM_DONATION_MINIMUM;
-      const anthem = data.mhlPro.playerAnthems.find(item => item.steamId === steamId);
-      if (!eligible || !anthem || !PLAYER_ANTHEM_FILE_RE.test(anthem.file))
-        return send(res, 404, { error: 'Player anthem not found.' });
-      const filePath = sandboxUpload('/uploads/' + anthem.file)
-        ? null : path.join(UPLOAD_DIR, anthem.file);
-      const buffer = sandboxUpload('/uploads/' + anthem.file) ||
-        (filePath && fs.existsSync(filePath) ? fs.readFileSync(filePath) : null);
-      if (!buffer) return send(res, 404, { error: 'Player anthem not found.' });
-      const baseHeaders = {
-        'Accept-Ranges': 'bytes',
-        'Cache-Control': 'private, no-store',
-      };
-      const range = String(req.headers.range || '').match(/^bytes=(\d*)-(\d*)$/);
-      if (req.headers.range && !range)
-        return send(res, 416, { error: 'Invalid video byte range.' }, 'application/json', {
-          ...baseHeaders,
-          'Content-Range': `bytes */${buffer.length}`,
-        });
-      if (!range)
-        return send(res, 200, buffer, 'video/mp4', {
-          ...baseHeaders,
-          'Content-Length': buffer.length,
-        });
-      let start = range[1] ? Number(range[1]) : 0;
-      let end = range[2] ? Number(range[2]) : buffer.length - 1;
-      if (!range[1] && range[2]) {
-        const suffixLength = Number(range[2]);
-        start = Math.max(0, buffer.length - suffixLength);
-        end = buffer.length - 1;
-      }
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-          start < 0 || end < start || start >= buffer.length)
-        return send(res, 416, { error: 'Invalid video byte range.' }, 'application/json', {
-          ...baseHeaders,
-          'Content-Range': `bytes */${buffer.length}`,
-        });
-      end = Math.min(end, buffer.length - 1);
-      const partial = buffer.subarray(start, end + 1);
-      return send(res, 206, partial, 'video/mp4', {
-        ...baseHeaders,
-        'Content-Length': partial.length,
-        'Content-Range': `bytes ${start}-${end}/${buffer.length}`,
+      return send(res, 200, {
+        url: `/api/mod/player-anthem/asset/${anthem.id}`,
+        trimStartSeconds: anthem.trimStart,
+        trimEndSeconds: anthem.trimEnd,
       });
+    }
+    const modAnthemAssetMatch = p.match(/^\/api\/mod\/player-anthem\/asset\/(\d{17}|[a-f0-9]{16})$/);
+    if (modAnthemAssetMatch && req.method === 'GET') {
+      const anthemKey = modAnthemAssetMatch[1];
+      const data = readData();
+      const anthem = /^\d{17}$/.test(anthemKey)
+        ? data.mhlPro.playerAnthems.find(item => item.steamId === anthemKey && item.active)
+        : data.mhlPro.playerAnthems.find(item => item.id === anthemKey);
+      const signup = anthem && data.signups.find(item =>
+        item.id === anthem.signupId || signupSteamId(item) === anthem.steamId);
+      if (!signup) return send(res, 404, { error: 'Player anthem not found.' });
+      if (!isPlayerAnthemEligible(data, signup, req) ||
+          !anthem || !PLAYER_ANTHEM_FILE_RE.test(anthem.file))
+        return send(res, 404, { error: 'Player anthem not found.' });
+      const buffer = readPlayerAnthemAsset(anthem.file);
+      if (!buffer) return send(res, 404, { error: 'Player anthem not found.' });
+      return sendMp4Buffer(req, res, buffer);
     }
     if (p === '/api/mhl-pro/panel/groups' && req.method === 'POST') {
       const sandboxPreview = isSandboxFeaturePreview(req);
@@ -6512,7 +6750,7 @@ const handleRequest = async (req, res) => {
           (clean.puckSprites || []).map(sprite => sprite.image),
           (clean.borderSprites || []).map(sprite => sprite.image),
           (clean.bannerLayers || []).map(layer => layer.image),
-          clean.mhlPro.playerAnthems.map(anthem => anthem.file),
+          clean.mhlPro.playerAnthems.flatMap(anthem => [anthem.file, anthem.previewFile]),
         )
         .map(url => path.basename(url || '')));
       for (const f of fs.readdirSync(UPLOAD_DIR)) if (!used.has(f)) fs.unlink(path.join(UPLOAD_DIR, f), () => {});
