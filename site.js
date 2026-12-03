@@ -33,7 +33,7 @@
     if (!response.ok) throw new Error(result.error || 'Could not check team captain status.');
     if (!result.captainTeamId) return;
     const nav = document.querySelector('.top-nav');
-    for (const [href, text] of [['/schedule', 'Schedule'], ['/transfers', 'Captain Panel']]) {
+    for (const [href, text] of [['/transfers', 'Captain Panel']]) {
       if (nav.querySelector(`a[href="${href}"]`)) continue;
       const link = document.createElement('a');
       link.href = href;

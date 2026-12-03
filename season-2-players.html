@@ -206,34 +206,10 @@
     draftTeamToggle.setAttribute('aria-expanded', String(!draftTeamPanelCollapsed));
   };
   const updateDraftTeamOverlay = () => {
-    if (!draftState.active || !draftState.captainTeamId) {
-      draftTeamOverlay.hidden = true;
-      draftTeamPanelContent.textContent = '';
-      draftTeamPanelCollapsed = false;
-      syncDraftPanelToggle();
-      return;
-    }
-    const team = (draftState.teams || []).find(item => item.id === draftState.captainTeamId);
-    if (!team) {
-      draftTeamOverlay.hidden = true;
-      draftTeamPanelContent.textContent = '';
-      draftTeamPanelCollapsed = false;
-      syncDraftPanelToggle();
-      return;
-    }
-    const roster = teamRosterHtml(team, true);
-    const budget = team.remainingBudget ?? draftState.teamBudgets[team.id];
-    draftTeamPanelContent.innerHTML = `<article class="season2-team-card draft-team-card">
-      <div class="season2-team-logo team-logo-container">${teamLogoMarkup(team)}</div>
-      <div class="season2-team-budget" title="Remaining budget" aria-label="Remaining budget ${MHL.esc(formatCap(budget))}">${MHL.esc(formatCap(budget))}</div>
-      <h3 title="${MHL.esc(team.name || 'Your Team')}">${MHL.esc(team.name || 'Your Team')}</h3>
-      ${roster ? `<ol class="season2-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}</article>`;
+    draftTeamOverlay.hidden = true;
+    draftTeamPanelContent.textContent = '';
+    draftTeamPanelCollapsed = false;
     syncDraftPanelToggle();
-    draftTeamOverlay.hidden = false;
-    draftTeamOverlay.querySelectorAll('.season2-team-avatar img, .season2-team-logo img').forEach(image => image.addEventListener('error', () => {
-      image.hidden = true;
-      image.nextElementSibling.hidden = false;
-    }, { once: true }));
   };
   const drawCaps = site => {
     document.getElementById('iceCapValue').textContent = formatCap(site.iceCap);
@@ -287,12 +263,8 @@
     ? `${String(name).slice(0, 16)}…` : String(name || 'Unnamed player');
   const teamPlayerRow = (player, number, showStats = false, isCaptain = false) => {
     const name = player.name || 'Unnamed player';
-    const value = Math.max(Number(player.skaterValue) || 0, Number(player.goalieValue) || 0);
-    const playerValue = showStats
-      ? `<small class="season2-team-player-value"><span>S/${formatValue(player.skaterValue ?? player.value)}</span>
-          <span>G/${formatValue(player.goalieValue ?? player.value)}</span></small>
-        <small class="season2-team-player-hours">Hours on Puck: ${Number(player.hours) || 0}</small>`
-      : `<small class="season2-team-player-value">${value ? formatValue(value) : valueFormat.format(0)}</small>`;
+    const playerValue = `<small class="season2-team-player-value"><span>S/${formatValue(player.skaterValue ?? player.value)}</span>
+      <span>G/${formatValue(player.goalieValue ?? player.value)}</span></small>`;
     const numberMarkup = isCaptain
       ? '<span class="season2-team-player-number season2-team-player-captain" title="Captain" role="img" aria-label="Captain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h14l1-8-4 3-4-8-4 8-4-3 1 8zm0 2v2h14v-2H5z"/></svg></span>'
       : `<span class="season2-team-player-number">${MHL.esc(number)}.</span>`;
@@ -309,16 +281,16 @@
   const teamRosterHtml = (team, showStats = false) => {
     const assignedPlayers = (team.players || []).filter(player => player.team === team.id);
     const assignedPlayerIds = new Set(assignedPlayers.map(player => player.id));
-    const hasAssignedCaptain = team.captain && team.captain.id && team.captain.team === team.id;
-    const captain = hasAssignedCaptain ? teamPlayerRow(team.captain, 1, showStats, true) : '';
+    const hasCaptain = team.captain && team.captain.id;
+    const captain = hasCaptain ? teamPlayerRow(team.captain, 1, showStats, true) : '';
     const picks = (draftState.picks || []).filter(pick =>
-      pick.teamId === team.id && assignedPlayerIds.has(pick.id));
+      pick.teamId === team.id && assignedPlayerIds.has(pick.id) && (!hasCaptain || pick.id !== team.captain.id));
     const pickedIds = new Set(picks.map(pick => pick.id));
     const pickedRows = picks.map(pick => teamPlayerRow(pick, pick.round, showStats));
     const otherPlayers = assignedPlayers
       .filter(player => player.id !== (team.captain || {}).id && !pickedIds.has(player.id))
       .map((player, index) =>
-        teamPlayerRow(player, picks.length + index + (hasAssignedCaptain ? 2 : 1), showStats));
+        teamPlayerRow(player, picks.length + index + (hasCaptain ? 2 : 1), showStats));
     return `${captain}${pickedRows.join('')}${otherPlayers.join('')}`;
   };
   const drawTeamsBoard = () => {
