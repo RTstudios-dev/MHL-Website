@@ -407,7 +407,7 @@
 
   // helpers
   M.badge = (t, cls = '') => !t ? '' : t.logo
-    ? `<span class="badge has-logo ${cls}"><img src="${esc(t.logo)}" alt=""></span>`
+    ? `<span class="badge has-logo team-logo-container ${cls}"><img class="team-logo-image" src="${esc(t.logo)}" alt=""></span>`
     : `<span class="badge ${cls}" style="--c:${esc(t.color)}" aria-hidden="true">${esc(M.code(t))}</span>`;
   M.code = t => t.short || t.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase() || t.name.slice(0, 3).toUpperCase();
   M.teamUrl = (t, season = 'season1') => '/team/' + encodeURIComponent(t.slug || t.id)

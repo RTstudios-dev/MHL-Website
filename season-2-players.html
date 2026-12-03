@@ -224,7 +224,7 @@
     const roster = teamRosterHtml(team, true);
     const teamLogo = teamLogoMarkup(team);
     const budget = team.remainingBudget ?? draftState.teamBudgets[team.id];
-    draftTeamPanelContent.innerHTML = `<div class="draft-team-heading"><div class="season2-team-logo">${teamLogo}</div>
+    draftTeamPanelContent.innerHTML = `<div class="draft-team-heading"><div class="season2-team-logo team-logo-container">${teamLogo}</div>
       <h2 title="${MHL.esc(team.name || 'Your Team')}">${MHL.esc(team.name || 'Your Team')}</h2></div>
       <div class="draft-team-budget"><span>Remaining budget</span><strong>${MHL.esc(formatCap(budget))}</strong></div>
       ${roster ? `<ol class="season2-team-roster draft-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}`;
@@ -304,7 +304,7 @@
         ${playerValue}</span></li>`;
   };
   const teamLogoMarkup = team => team.logo
-    ? `<img src="${MHL.esc(team.logo)}" alt="${MHL.esc(team.name || 'Team')} logo" loading="lazy"><span class="season2-team-logo-fallback" hidden>${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`
+    ? `<img class="team-logo-image" src="${MHL.esc(team.logo)}" alt="${MHL.esc(team.name || 'Team')} logo" loading="lazy"><span class="season2-team-logo-fallback" hidden>${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`
     : `<span class="season2-team-logo-fallback" aria-hidden="true">${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`;
   const teamRosterHtml = (team, showStats = false) => {
     const assignedPlayers = (team.players || []).filter(player => player.team === team.id);
@@ -337,7 +337,7 @@
       (draftState.teams || []).map((team, index) => {
         const roster = teamRosterHtml(team);
         const teamLogo = teamLogoMarkup(team);
-        return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card"><div class="season2-team-logo">${teamLogo}</div>
+        return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card"><div class="season2-team-logo team-logo-container">${teamLogo}</div>
           <div class="season2-team-budget">${MHL.esc(compactBudget(team.remainingBudget))}</div>
           <h3 title="${MHL.esc(team.name)}">${MHL.esc(team.name)}</h3>
           ${roster ? `<ol class="season2-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}</article>`;

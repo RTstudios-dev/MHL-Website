@@ -67,6 +67,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .mhl-pro-admin-list .pwrap{overflow-x:auto}
 .mhl-pro-admin-list .ptable{min-width:560px}
 .mhl-pro-admin-list .empty-list{color:var(--muted);padding:12px;border:1px solid var(--line);background:var(--paper)}
+.mhl-pro-group-form{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(240px,1fr) auto;gap:12px;align-items:end}
+.mhl-pro-group-form .f{min-width:0;margin:0}
+.mhl-pro-group-form select{width:100%;min-width:0}
+.mhl-pro-group-status{min-height:1.5em;margin:0}
+.mhl-pro-group-lists{display:grid;gap:12px}
+.mhl-pro-group-card{padding:14px;border:1px solid var(--line);background:var(--ice)}
+.mhl-pro-group-card h4{margin:0 0 8px;color:var(--gold);font:600 16px var(--disp)}
+.mhl-pro-group-members{display:grid;gap:6px}
+.mhl-pro-group-member{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.mhl-pro-group-member span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:700px){.mhl-pro-group-form{grid-template-columns:1fr}.mhl-pro-group-form .btn{width:100%}}
 .row{display:grid;gap:12px;align-items:end}
 .teams-row{grid-template-columns:minmax(160px,2fr) 90px 70px minmax(140px,1.4fr)}
 .team-management{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:20px;align-items:start}
@@ -1524,7 +1535,9 @@ const MHLA = (() => {
       t[key] = url; touch(); draw();
     } });
     return h('div', { class: 'img' },
-      h('span', { class: `thumb${key === 'logo' ? ' team-logo-thumb' : ''}` }, t[key] ? h('img', { src: t[key], alt: '' }) : 'None'),
+      h('span', { class: `thumb${key === 'logo' ? ' team-logo-thumb team-logo-container' : ''}` }, t[key] ? h('img', {
+        src: t[key], alt: '', class: key === 'logo' ? 'team-logo-image' : '',
+      }) : 'None'),
       h('div', {}, h('div', { class: 'f' }, label),
         h('div', { class: 'acts', style: 'justify-content:flex-start' },
           h('button', { class: 'btn line sm', type: 'button', onclick: () => file.click() }, t[key] ? 'Replace' : 'Upload'),
@@ -4537,6 +4550,100 @@ const MHLA = (() => {
         h('h3', {}, `${tier.name || defaultName} · ${members.length}`),
         adminTable(['Player', 'Status', 'Period ends', 'Cancellation'], rows, 'No subscriptions in this tier yet.'));
     });
+    const groupSelect = h('select', { required: true, 'aria-label': 'MHL Pro group' });
+    const groupPlayerSelect = h('select', { required: true, 'aria-label': 'Linked player' });
+    const groupList = h('div', { class: 'mhl-pro-group-lists' });
+    const addGroupButton = h('button', { class: 'btn', type: 'submit', disabled: true }, 'Add player');
+    const groupStatus = h('p', {
+      class: 'help mhl-pro-group-status',
+      role: 'status',
+      'aria-live': 'polite',
+      style: 'margin:0',
+    }, 'Loading player groups…');
+    let groupUpdatePending = false;
+    const renderGroupData = result => {
+      const groups = Array.isArray(result.groups) ? result.groups : [];
+      const players = Array.isArray(result.players) ? result.players : [];
+      groupSelect.replaceChildren(...groups.map(group =>
+        h('option', { value: group.id }, group.name)));
+      groupPlayerSelect.replaceChildren(...players.map(player =>
+        h('option', { value: player.steamId }, `${player.displayName} · ${player.steamId}`)));
+      groupPlayerSelect.disabled = !players.length;
+      addGroupButton.disabled = !players.length || groupUpdatePending;
+      groupList.replaceChildren(...groups.map(group => {
+        const members = Array.isArray(result.groupMembers && result.groupMembers[group.id])
+          ? result.groupMembers[group.id] : [];
+        const rows = members.map(member => h('div', { class: 'mhl-pro-group-member' },
+          h('span', {}, `${member.displayName} · ${member.steamId}`),
+          h('button', {
+            class: 'btn sm del',
+            type: 'button',
+            disabled: groupUpdatePending,
+            onclick: () => changeMhlProGroup(group.id, member.steamId, 'remove'),
+          }, 'Remove')));
+        return h('section', { class: 'mhl-pro-group-card' },
+          h('h4', {}, `${group.name} · ${members.length}`),
+          members.length
+            ? h('div', { class: 'mhl-pro-group-members' }, rows)
+            : h('p', { class: 'empty-list' }, 'No players in this group.'));
+      }));
+    };
+    async function loadMhlProGroups() {
+      const response = await fetch('/api/mhl-pro/panel', { cache: 'no-store' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.canManageGroups)
+        throw new Error(result.error || 'MHL Pro admin access is required.');
+      renderGroupData(result);
+      groupStatus.className = 'help mhl-pro-group-status';
+      groupStatus.textContent = 'Manual changes override automatic group membership.';
+    }
+    async function changeMhlProGroup(groupId, steamId, action) {
+      if (groupUpdatePending) return;
+      groupUpdatePending = true;
+      addGroupButton.disabled = true;
+      groupList.querySelectorAll('button').forEach(button => { button.disabled = true; });
+      groupStatus.className = 'help mhl-pro-group-status';
+      groupStatus.textContent = action === 'add' ? 'Adding player…' : 'Removing player…';
+      try {
+        const response = await fetch('/api/mhl-pro/panel/groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ groupId, steamId, action }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not update player group.');
+        await loadMhlProGroups();
+        groupStatus.textContent = action === 'add'
+          ? 'Player added to the group.' : 'Player removed from the group.';
+      } catch (error) {
+        groupStatus.className = 'err mhl-pro-group-status';
+        groupStatus.textContent = error.message || 'Could not update player group.';
+      } finally {
+        groupUpdatePending = false;
+        addGroupButton.disabled = groupPlayerSelect.disabled;
+        groupList.querySelectorAll('button').forEach(button => { button.disabled = false; });
+      }
+    }
+    const groupEditor = h('section', { class: 'ed' },
+      h('b', {}, 'Manual player group management'),
+      h('p', { class: 'help', style: 'margin:0' },
+        'Add or remove linked players from MHL Pro, Deluxe, Elite, and Donators groups. Manual changes override automatic membership.'),
+      h('form', {
+        class: 'mhl-pro-group-form',
+        onsubmit: event => {
+          event.preventDefault();
+          changeMhlProGroup(groupSelect.value, groupPlayerSelect.value, 'add');
+        },
+      },
+        field('Group', groupSelect),
+        field('Linked player', groupPlayerSelect),
+        addGroupButton),
+      groupStatus,
+      groupList);
+    loadMhlProGroups().catch(error => {
+      groupStatus.className = 'err mhl-pro-group-status';
+      groupStatus.textContent = error.message || 'Could not load player groups.';
+    });
     const donations = [...D.mhlPro.donations]
       .sort((a, b) => String(b.paidAt || '').localeCompare(String(a.paidAt || '')));
     const donationRows = donations.map(donation => h('tr', {},
@@ -4546,10 +4653,7 @@ const MHLA = (() => {
     return [
       head('MHL Pro'),
       h('p', { class: 'help' }, 'Manage the public MHL Pro names and perk lists, and review Stripe-confirmed subscriptions and donations. Prices are fixed in euros; linked donations and paid subscription invoices contribute to each player’s Donations statistic.'),
-      h('section', { class: 'ed' },
-        h('b', {}, 'Player perks'),
-        h('p', { class: 'help', style: 'margin:0' }, 'Open the member panel to manually add or remove linked players from the MHL Pro groups.'),
-        h('a', { class: 'btn', href: '/mhl-pro-panel' }, 'Open MHL Pro Panel')),
+      groupEditor,
       h('section', { class: 'ed' },
         h('b', {}, 'Stripe setup'),
         h('p', { class: 'help', style: 'margin:0' }, 'Checkout stays disabled until the server has STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, and MHL_PRO_PUBLIC_ORIGIN configured. Set up Stripe Customer Portal before offering self-service subscription management. See the MHL Pro setup instructions in README.')),

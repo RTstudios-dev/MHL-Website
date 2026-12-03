@@ -553,11 +553,21 @@ const SANDBOX_RUNTIME = String.raw`(() => {
         "#mhlSandboxCaptainSwitcher .sandbox-requests{display:grid;gap:8px}",
         "#mhlSandboxCaptainSwitcher .sandbox-request{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--line,#26242b)}",
         "#mhlSandboxCaptainSwitcher .sandbox-request-actions{display:flex;gap:6px;flex-shrink:0}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-section{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#26242b)}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-section h3{margin:0 0 6px;font:600 15px/1.3 var(--disp,system-ui,sans-serif)}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;margin-bottom:10px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-form button{grid-column:1/-1}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-status{min-height:1.5em;margin:0 0 8px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-list{display:grid;gap:8px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-card{padding:8px;border:1px solid var(--line,#26242b)}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-card h4{margin:0 0 6px;color:var(--gold,#c9a35c);font-size:12px}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-member{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line,#26242b)}",
+        "#mhlSandboxCaptainSwitcher .sandbox-group-member span{min-width:0;overflow-wrap:anywhere}",
         "#mhlSandboxCaptainSwitcher .sandbox-control-error{color:#e08474}",
         "#mhlSandboxViewportPreview{position:fixed;inset:0;z-index:2147483645;display:grid;place-items:center;background:#000d}",
         "#mhlSandboxViewportPreview iframe{display:block;border:0;background:#fff;box-shadow:0 12px 32px #000b}",
         "#mhlSandboxViewportPreview button{position:absolute;top:12px;left:12px;min-height:36px;padding:5px 12px;border:1px solid #fff;background:#151418;color:#fff;font:14px/1.5 system-ui,sans-serif;cursor:pointer}",
-        "@media(max-width:480px){#mhlSandboxCaptainSwitcher{top:8px;right:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}#mhlSandboxCaptainSwitcher .sandbox-settings-grid{grid-template-columns:1fr}#mhlSandboxCaptainSwitcher .sandbox-request{align-items:flex-start;flex-direction:column}}",
+        "@media(max-width:480px){#mhlSandboxCaptainSwitcher{top:8px;right:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}#mhlSandboxCaptainSwitcher .sandbox-settings-grid,#mhlSandboxCaptainSwitcher .sandbox-group-form{grid-template-columns:1fr}#mhlSandboxCaptainSwitcher .sandbox-request{align-items:flex-start;flex-direction:column}}",
       ].join('');
       document.head.append(style);
       const panel = document.createElement('aside');
@@ -651,7 +661,40 @@ const SANDBOX_RUNTIME = String.raw`(() => {
       requestsHeading.textContent = 'Sandbox League Requests';
       const requests = document.createElement('div');
       requests.className = 'sandbox-requests';
-      panel.append(headingBar, hint, settingsGrid, switches, actions, status, requestsHeading, requests);
+      const groupSection = document.createElement('section');
+      groupSection.className = 'sandbox-group-section';
+      groupSection.hidden = true;
+      const groupHeading = document.createElement('h3');
+      groupHeading.textContent = 'Sandbox MHL Pro Groups';
+      const groupHint = document.createElement('p');
+      groupHint.textContent = 'Add or remove sandbox players from MHL Pro groups. These changes stay in this temporary sandbox.';
+      const groupForm = document.createElement('form');
+      groupForm.className = 'sandbox-group-form';
+      const sandboxGroup = document.createElement('select');
+      sandboxGroup.setAttribute('aria-label', 'Sandbox MHL Pro group');
+      const sandboxPlayer = document.createElement('select');
+      sandboxPlayer.setAttribute('aria-label', 'Sandbox linked player');
+      const sandboxGroupAdd = document.createElement('button');
+      sandboxGroupAdd.type = 'submit';
+      sandboxGroupAdd.textContent = 'Add player to group';
+      sandboxGroupAdd.disabled = true;
+      const makeGroupField = (text, control) => {
+        const label = document.createElement('label');
+        const caption = document.createElement('span');
+        caption.textContent = text;
+        label.append(caption, control);
+        groupForm.append(label);
+      };
+      makeGroupField('Group', sandboxGroup);
+      makeGroupField('Player', sandboxPlayer);
+      groupForm.append(sandboxGroupAdd);
+      const groupStatus = document.createElement('p');
+      groupStatus.className = 'sandbox-group-status';
+      groupStatus.setAttribute('role', 'status');
+      const groupList = document.createElement('div');
+      groupList.className = 'sandbox-group-list';
+      groupSection.append(groupHeading, groupHint, groupForm, groupStatus, groupList);
+      panel.append(headingBar, hint, settingsGrid, switches, actions, status, requestsHeading, requests, groupSection);
       document.body.append(panel);
       let previewLayer = null;
       let resizePreview = null;
@@ -780,6 +823,95 @@ const SANDBOX_RUNTIME = String.raw`(() => {
           requests.append(row);
         });
       };
+      const renderSandboxGroups = result => {
+        const groups = Array.isArray(result.groups) ? result.groups : [];
+        const players = Array.isArray(result.players) ? result.players : [];
+        sandboxGroup.replaceChildren(...groups.map(group => {
+          const option = document.createElement('option');
+          option.value = group.id;
+          option.textContent = group.name;
+          return option;
+        }));
+        sandboxPlayer.replaceChildren(...players.map(player => {
+          const option = document.createElement('option');
+          option.value = player.steamId;
+          option.textContent = player.displayName + ' · ' + player.steamId;
+          return option;
+        }));
+        sandboxGroupAdd.disabled = !groups.length || !players.length;
+        groupList.replaceChildren(...groups.map(group => {
+          const members = Array.isArray(result.groupMembers && result.groupMembers[group.id])
+            ? result.groupMembers[group.id] : [];
+          const card = document.createElement('section');
+          card.className = 'sandbox-group-card';
+          const heading = document.createElement('h4');
+          heading.textContent = group.name + ' · ' + members.length;
+          card.append(heading);
+          if (!members.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'No players in this group.';
+            card.append(empty);
+          }
+          members.forEach(member => {
+            const row = document.createElement('div');
+            row.className = 'sandbox-group-member';
+            const name = document.createElement('span');
+            name.textContent = member.displayName + ' · ' + member.steamId;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = 'Remove';
+            remove.addEventListener('click', () =>
+              changeSandboxGroup(group.id, member.steamId, 'remove'));
+            row.append(name, remove);
+            card.append(row);
+          });
+          return card;
+        }));
+      };
+      const loadSandboxGroups = async () => {
+        groupSection.hidden = !settings || settings.featurePreview !== true;
+        if (groupSection.hidden) {
+          groupList.replaceChildren();
+          return;
+        }
+        groupStatus.className = 'sandbox-group-status';
+        groupStatus.textContent = 'Loading sandbox player groups…';
+        try {
+          const result = await callJson('/api/mhl-pro/panel');
+          if (!result.canManageGroups) throw new Error('Sandbox group preview is unavailable.');
+          renderSandboxGroups(result);
+          groupStatus.textContent = 'Group changes apply only to sandbox players.';
+        } catch (error) {
+          groupStatus.className = 'sandbox-control-error sandbox-group-status';
+          groupStatus.textContent = error.message || 'Could not load sandbox player groups.';
+        }
+      };
+      const changeSandboxGroup = async (groupId, steamId, action) => {
+        if (!settings || settings.featurePreview !== true) return;
+        sandboxGroupAdd.disabled = true;
+        groupList.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        groupStatus.className = 'sandbox-group-status';
+        groupStatus.textContent = action === 'add' ? 'Adding sandbox player…' : 'Removing sandbox player…';
+        try {
+          await callJson('/api/mhl-pro/panel/groups', {
+            method: 'POST',
+            body: JSON.stringify({ groupId, steamId, action }),
+          });
+          await loadSandboxGroups();
+          groupStatus.textContent = action === 'add'
+            ? 'Sandbox player added to the group.' : 'Sandbox player removed from the group.';
+        } catch (error) {
+          groupStatus.className = 'sandbox-control-error sandbox-group-status';
+          groupStatus.textContent = error.message || 'Could not update sandbox player groups.';
+        } finally {
+          sandboxGroupAdd.disabled = !sandboxGroup.options.length || !sandboxPlayer.options.length;
+          groupList.querySelectorAll('button').forEach(button => { button.disabled = false; });
+        }
+      };
+      groupForm.addEventListener('submit', event => {
+        event.preventDefault();
+        changeSandboxGroup(sandboxGroup.value, sandboxPlayer.value, 'add');
+      });
       const loadState = async () => {
         status.className = '';
         status.textContent = 'Loading sandbox settings…';
@@ -799,6 +931,7 @@ const SANDBOX_RUNTIME = String.raw`(() => {
           enableBuying.checked = settings.enableBuying;
           draftButton.textContent = settings.draftActive ? 'Stop draft' : 'Start draft';
           renderRequests(Array.isArray(result.pendingRequests) ? result.pendingRequests : []);
+          await loadSandboxGroups();
           status.textContent = accountSelect.value
             ? 'Settings save automatically. Switching captain reloads their account data.'
             : 'Choose a sandbox captain account.';
@@ -822,6 +955,7 @@ const SANDBOX_RUNTIME = String.raw`(() => {
           await callJson('/api/admin/website-testing/settings', {
             method: 'POST',
             body: JSON.stringify({
+              featurePreview: settings.featurePreview,
               showTeams: showTeams.checked,
               enableBuying: enableBuying.checked,
               draftActive: settings.draftActive,
@@ -4856,7 +4990,7 @@ const handleRequest = async (req, res) => {
         return send(res, 401, { error: 'MHL Pro administrator access is required.' });
       const origin = requestOrigin(req);
       if (!origin || req.headers.origin !== origin)
-        return send(res, 403, { error: 'Manage player groups from the MHL Pro Panel.' });
+        return send(res, 403, { error: 'Manage player groups from Admin > MHL Pro.' });
       let payload;
       try {
         payload = JSON.parse(await readBody(req, 10_000) || '{}');
