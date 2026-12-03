@@ -89,6 +89,24 @@
     M.refreshNotifications().catch(error => console.error('Could not load player notifications:', error));
     addCaptainScheduleLink().catch(error => console.error('Could not check team captain status:', error));
   };
+  M.refreshMhlProPanelLink = async function () {
+    const response = await fetch('/api/mhl-pro/panel', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not check MHL Pro Panel access.');
+    const data = await response.json();
+    const nav = document.querySelector('.top-nav');
+    let link = nav.querySelector('a[href="/mhl-pro-panel"]');
+    if (!data.canAccess) {
+      if (link) link.remove();
+      return;
+    }
+    if (!link) {
+      link = document.createElement('a');
+      link.href = '/mhl-pro-panel';
+      link.textContent = 'MHL Pro Panel';
+      nav.append(link);
+    }
+    if (current === '/mhl-pro-panel') link.setAttribute('aria-current', 'page');
+  };
   M.refreshNotifications = async function () {
     if (!notificationsEnabled) return;
     const root = document.getElementById('playerNotifications');
@@ -262,6 +280,7 @@
     steamLoginButton.setAttribute('aria-label', 'Steam login and player profile');
     document.querySelector('.top-actions').appendChild(steamLoginButton);
     M.refreshPlayerButton().catch(error => console.error('Could not update the Steam profile button:', error));
+    M.refreshMhlProPanelLink().catch(error => console.error('Could not check MHL Pro Panel access:', error));
     const notificationToggle = document.getElementById('notificationToggle');
     const notificationMenu = document.getElementById('notificationMenu');
     const closeNotifications = () => {
@@ -388,7 +407,7 @@
 
   // helpers
   M.badge = (t, cls = '') => !t ? '' : t.logo
-    ? `<span class="badge ${cls}"><img src="${esc(t.logo)}" alt=""></span>`
+    ? `<span class="badge has-logo ${cls}"><img src="${esc(t.logo)}" alt=""></span>`
     : `<span class="badge ${cls}" style="--c:${esc(t.color)}" aria-hidden="true">${esc(M.code(t))}</span>`;
   M.code = t => t.short || t.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase() || t.name.slice(0, 3).toUpperCase();
   M.teamUrl = (t, season = 'season1') => '/team/' + encodeURIComponent(t.slug || t.id)

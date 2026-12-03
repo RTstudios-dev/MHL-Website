@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MHL Pro Panel</title>
+<link rel="stylesheet" href="/site.css">
+<style>
+body.mhl-pro-panel-page{min-height:100vh;background:#07111d;color:#edf2f6}
+body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba(197,157,83,.2),transparent 42%),linear-gradient(180deg,rgba(4,11,20,.62),rgba(4,11,20,.94)),url(/bg.webp) center 28%/cover no-repeat;opacity:1}
+.pro-panel-shell{width:min(980px,100% - 36px);margin:0 auto;padding:24px 0 80px}
+.pro-panel-hero,.pro-panel-card{border:1px solid rgba(201,163,92,.28);background:rgba(10,25,39,.94);box-shadow:0 18px 48px rgba(0,0,0,.24)}
+.pro-panel-hero{padding:clamp(24px,5vw,46px);margin:24px 0}
+.pro-panel-hero h1{font-size:clamp(32px,6vw,52px);margin:8px 0}
+.pro-panel-hero p,.pro-panel-card p{color:#b9c5cf}
+.pro-panel-eyebrow{color:#d5b674;text-transform:uppercase;letter-spacing:.15em;font-size:12px;font-weight:800}
+.pro-panel-content{display:grid;gap:18px}
+.pro-panel-card{padding:clamp(20px,4vw,30px)}
+.pro-panel-card h2{margin:0 0 10px}
+.pro-panel-form{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.pro-panel-form input,.pro-panel-form select{min-height:44px;padding:8px 12px;border:1px solid #536474;background:#0b1722;color:#edf2f6}
+.pro-panel-note{font-size:14px}
+.pro-panel-status{min-height:1.5em;color:#e3c47c}
+.pro-panel-status.error{color:#ffaaa0}
+.pro-panel-preview-note{padding:12px 16px;border:1px solid rgba(201,163,92,.42);background:rgba(201,163,92,.1);color:#e3c47c}
+.pro-panel-status[hidden],[hidden]{display:none!important}
+.pro-panel-group-list{display:grid;gap:10px;margin-top:18px}
+.pro-panel-group{padding:14px;border:1px solid #354858;background:#0b1722}
+.pro-panel-group h3{margin:0 0 8px;font-size:17px}
+.pro-panel-member{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #273947}
+.pro-panel-empty{color:#aab8c3}
+@media(max-width:600px){.pro-panel-member{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body class="mhl-pro-panel-page">
+<header class="mtop" id="mtop"></header>
+<div class="pro-panel-shell">
+  <main>
+    <section class="pro-panel-hero">
+      <p class="pro-panel-eyebrow">Manage your MHL perks</p>
+      <h1>MHL Pro Panel</h1>
+      <p>Manage your player anthem and MHL Pro player groups.</p>
+    </section>
+    <p class="pro-panel-preview-note" id="sandboxPreviewNote" hidden>Sandbox feature preview: You can explore the panel controls. Anthem uploads and group changes stay in this temporary sandbox and do not affect live players.</p>
+    <p class="pro-panel-status" id="panelStatus" role="status" aria-live="polite"></p>
+    <section class="pro-panel-content" id="panelContent" hidden>
+      <section class="pro-panel-card" id="anthemCard" hidden aria-labelledby="anthemHeading">
+        <h2 id="anthemHeading">Player anthem</h2>
+        <p>Upload an MP4 video up to 20 MB. Only its first 5 seconds will play when you score. You can replace or remove your anthem at any time.</p>
+        <p class="pro-panel-note">Available to MHL Pro Deluxe, MHL Pro Elite, or players with at least €15 in linked lifetime donations. MP4 only; YouTube links are not supported.</p>
+        <div class="pro-panel-form">
+          <label for="anthemFile">Choose MP4 video</label>
+          <input id="anthemFile" type="file" accept="video/mp4,.mp4">
+          <button class="btn" id="uploadAnthem" type="button">Upload anthem</button>
+          <button class="btn line" id="removeAnthem" type="button" hidden>Remove anthem</button>
+        </div>
+      </section>
+      <section class="pro-panel-card" id="groupCard" hidden aria-labelledby="groupsHeading">
+        <h2 id="groupsHeading">Player groups</h2>
+        <p>Add or remove linked players from MHL Pro groups. A manual removal overrides automatic membership until you add the player again.</p>
+        <form class="pro-panel-form" id="groupForm">
+          <label for="groupSelect">Group</label>
+          <select id="groupSelect" required></select>
+          <label for="playerSelect">Player</label>
+          <select id="playerSelect" required></select>
+          <button class="btn" type="submit">Add to group</button>
+        </form>
+        <div class="pro-panel-group-list" id="groupMembers"></div>
+      </section>
+    </section>
+    <section class="pro-panel-card" id="accessCard" hidden>
+      <h2>Panel access</h2>
+      <p id="accessMessage"></p>
+      <a class="btn" href="/auth/steam?return=%2Fmhl-pro-panel">Sign in with Steam</a>
+      <a class="btn line" href="/mhl-pro">View MHL Pro</a>
+    </section>
+  </main>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+<div class="more" id="more" hidden></div>
+<script src="/site.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const status = $('panelStatus');
+  let state = null;
+  const showStatus = (message, error = false) => {
+    status.textContent = message;
+    status.classList.toggle('error', error);
+  };
+  const request = async (url, options = {}) => {
+    const response = await fetch(url, { cache: 'no-store', ...options });
+    const result = response.headers.get('content-type')?.includes('application/json')
+      ? await response.json() : {};
+    if (!response.ok) throw new Error(result.error || 'The request could not be completed.');
+    return result;
+  };
+  const renderGroups = () => {
+    $('groupMembers').replaceChildren();
+    for (const group of state.groups) {
+      const section = document.createElement('section');
+      section.className = 'pro-panel-group';
+      const heading = document.createElement('h3');
+      heading.textContent = group.name;
+      section.append(heading);
+      const members = state.groupMembers[group.id] || [];
+      if (!members.length) {
+        const empty = document.createElement('p');
+        empty.className = 'pro-panel-empty';
+        empty.textContent = 'No players in this group.';
+        section.append(empty);
+      }
+      for (const player of members) {
+        const row = document.createElement('div');
+        row.className = 'pro-panel-member';
+        const name = document.createElement('span');
+        name.textContent = `${player.displayName} · ${player.steamId}`;
+        const button = document.createElement('button');
+        button.className = 'btn line';
+        button.type = 'button';
+        button.textContent = 'Remove';
+        button.addEventListener('click', () => updateGroup(group.id, player.steamId, 'remove'));
+        row.append(name, button);
+        section.append(row);
+      }
+      $('groupMembers').append(section);
+    }
+  };
+  const render = data => {
+    state = data;
+    $('sandboxPreviewNote').hidden = !data.sandboxPreview;
+    $('panelContent').hidden = !data.canAccess;
+    $('accessCard').hidden = data.canAccess;
+    if (!data.canAccess) {
+      $('accessMessage').textContent = 'Sign in with a linked eligible player account to use this panel.';
+      return;
+    }
+    $('anthemCard').hidden = !data.anthemEligible;
+    $('groupCard').hidden = !data.canManageGroups;
+    $('removeAnthem').hidden = !data.anthem;
+    if (data.player && data.anthemEligible && data.player.donationTotal >= 1500 &&
+        !data.player.groups.includes('MHL Pro Deluxe') && !data.player.groups.includes('MHL Pro Elite'))
+      showStatus(`Linked lifetime donations: €${(data.player.donationTotal / 100).toFixed(2)}.`);
+    if (data.canManageGroups) {
+      $('groupSelect').replaceChildren(...data.groups.map(group => {
+        const option = document.createElement('option');
+        option.value = group.id;
+        option.textContent = group.name;
+        return option;
+      }));
+      $('playerSelect').replaceChildren(...data.players.map(player => {
+        const option = document.createElement('option');
+        option.value = player.steamId;
+        option.textContent = `${player.displayName} · ${player.steamId}`;
+        return option;
+      }));
+      renderGroups();
+    }
+  };
+  const load = async () => {
+    const data = await request('/api/mhl-pro/panel');
+    render(data);
+  };
+  const updateGroup = async (groupId, steamId, action) => {
+    try {
+      await request('/api/mhl-pro/panel/groups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ groupId, steamId, action }),
+      });
+      await load();
+      showStatus(action === 'add' ? 'Player added to the group.' : 'Player removed from the group.');
+    } catch (error) {
+      showStatus(error.message, true);
+    }
+  };
+  $('uploadAnthem').addEventListener('click', async () => {
+    const file = $('anthemFile').files[0];
+    if (!file) return showStatus('Choose an MP4 video first.', true);
+    if (!file.name.toLowerCase().endsWith('.mp4') || (file.type && file.type !== 'video/mp4'))
+      return showStatus('Choose an MP4 video file.', true);
+    try {
+      await request('/api/mhl-pro/panel/anthem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'video/mp4' },
+        body: file,
+      });
+      $('anthemFile').value = '';
+      await load();
+      showStatus('Anthem uploaded. Only the first 5 seconds will play when you score.');
+    } catch (error) {
+      showStatus(error.message, true);
+    }
+  });
+  $('removeAnthem').addEventListener('click', async () => {
+    if (!confirm('Remove your player anthem?')) return;
+    try {
+      await request('/api/mhl-pro/panel/anthem', { method: 'DELETE' });
+      await load();
+      showStatus('Player anthem removed.');
+    } catch (error) {
+      showStatus(error.message, true);
+    }
+  });
+  $('groupForm').addEventListener('submit', event => {
+    event.preventDefault();
+    updateGroup($('groupSelect').value, $('playerSelect').value, 'add');
+  });
+  load().catch(error => {
+    showStatus(error.message, true);
+    $('accessCard').hidden = false;
+    $('accessMessage').textContent = 'Sign in with an eligible Steam account, or ask the MHL Pro administrator to grant access.';
+  });
+})();
+</script>
+</body>
+</html>

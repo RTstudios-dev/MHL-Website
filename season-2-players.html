@@ -43,23 +43,23 @@
 .signup-table .value-cell{font-family:var(--disp);font-size:24px;color:var(--gold)}
 .pick-btn[disabled]{opacity:.45;cursor:default}
 .captain-unavailable{color:var(--muted);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
-.draft-team-overlay{position:fixed;top:50%;left:max(12px,env(safe-area-inset-left));z-index:1000;transform:translateY(-50%);width:min(310px,calc(100vw - 24px));max-height:min(75vh,680px);overflow-y:auto;padding:16px 52px 16px 16px;border:1px solid var(--gold);background:var(--paper);box-shadow:0 6px 24px #0009;color:var(--ink);transition:transform .25s ease}
+.draft-team-overlay{position:fixed;top:50%;left:0;z-index:1000;box-sizing:border-box;transform:translateY(-50%);width:min(340px,calc(100vw - 8px));max-height:min(82vh,720px);overflow-x:hidden;overflow-y:auto;padding:18px 58px 18px 18px;border:1px solid var(--gold);background:var(--paper);box-shadow:0 6px 24px #0009;color:var(--ink);transition:transform .25s ease}
 .draft-team-overlay[hidden]{display:none}
-.draft-team-overlay.is-collapsed{transform:translate(calc(-100% + 44px),-50%)}
-.draft-team-toggle{position:absolute;top:12px;right:5px;width:36px;height:40px;padding:0;border:1px solid var(--gold);background:var(--paper);color:var(--gold);font:700 22px/1 var(--body);cursor:pointer}
+.draft-team-overlay.is-collapsed{transform:translateX(calc(-100% + 52px)) translateY(-50%)}
+.draft-team-toggle{position:absolute;top:50%;right:0;box-sizing:border-box;display:flex;min-height:162px;width:52px;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:12px 0;transform:translateY(-50%);border:1px solid var(--gold);background:var(--paper);color:var(--gold);font:700 20px/1 var(--body);cursor:pointer}
 .draft-team-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.draft-team-overlay h2{margin:0 0 12px;font-family:var(--disp);font-size:22px;font-weight:500}
-.draft-team-budget{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}
-.draft-team-budget strong{color:var(--gold);font-family:var(--disp);font-size:24px;font-weight:500}
-.draft-team-roster{display:grid;gap:9px;list-style:none;padding:0;margin:0}
-.draft-team-player{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:8px;padding-top:9px;border-top:1px solid var(--line)}
-.draft-team-avatar,.draft-team-avatar img{width:34px;height:34px;border-radius:50%;object-fit:cover}
-.draft-team-avatar{display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);background:var(--bg,#111013);color:var(--gold);font-family:var(--disp);font-size:16px}
-.draft-team-player-info{display:grid;min-width:0;gap:4px}
-.draft-team-player-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-.draft-team-player-discord,.draft-team-player-hours{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
-.draft-team-player-values{display:grid;grid-template-columns:1fr 1fr;gap:6px;color:var(--gold);font-size:10px}
-.draft-team-player-values strong{color:var(--gold);font-weight:600}
+.draft-team-toggle-arrow{font-size:22px}
+.draft-team-toggle-title{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.draft-team-heading{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px}
+.draft-team-heading .season2-team-logo{width:36px;height:36px;margin:0}
+.draft-team-heading h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--disp);font-size:20px;font-weight:500}
+.draft-team-budget{display:grid;gap:3px;margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line);text-align:center}
+.draft-team-budget span{color:var(--muted);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.draft-team-budget strong{color:#d8b15d;font-family:var(--disp);font-size:28px;font-weight:500;line-height:1.15}
+.draft-team-roster{display:grid;gap:7px;list-style:none;padding:0;margin:0}
+.draft-team-overlay .season2-team-player{grid-template-columns:22px 30px minmax(0,1fr);gap:6px}
+.draft-team-overlay .season2-team-player-value{font-size:10px;white-space:nowrap}
+.season2-team-player-hours{color:var(--muted);font-size:9px;white-space:nowrap}
 .own-signup{margin-bottom:40px}
 .cap-banner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 30px}
 .cap-item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--paper);border:1px solid var(--line);padding:14px 18px}
@@ -82,12 +82,16 @@
 .season2-team-roster{list-style:none;padding:0;margin:0;display:grid;gap:7px}
 .season2-team-player{display:grid;grid-template-columns:22px 30px minmax(0,1fr);align-items:center;gap:6px;min-width:0;padding-top:7px;border-top:1px solid var(--line)}
 .season2-team-player-number{color:var(--muted);font-family:var(--disp);font-size:17px;text-align:center}
+.season2-team-player-captain{display:grid;place-items:center;color:#d8b15d}
+.season2-team-player-captain svg{width:18px;height:18px;fill:currentColor}
 .season2-team-avatar,.season2-team-avatar img{width:30px;height:30px;border-radius:50%;object-fit:cover}
 .season2-team-avatar{display:grid;place-items:center;background:var(--paper);color:var(--gold);font-family:var(--disp)}
 .season2-team-player-info{display:grid;min-width:0;gap:1px}
 .season2-team-player-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-.season2-team-player-value{color:#d8b15d;font-size:11px}
+.season2-team-player-value{display:flex;flex-wrap:wrap;gap:0 4px;color:#d8b15d;font-size:10px}
 .season2-team-empty{margin:4px 0 0;color:var(--muted);font-size:12px}
+.unvalued-players{margin-top:28px}
+.unvalued-players>h2{margin:0 0 12px;font-family:var(--disp);font-size:clamp(22px,3vw,30px);font-weight:500}
 @media(max-width:1280px){.signup-table .name-cell{grid-column:1/-1}}
 @media(max-width:700px){
   .signup-table,.signup-table tbody{display:block;width:100%;min-width:0}
@@ -102,7 +106,7 @@
   .signup-table .signup-person img,.signup-table .avatar{width:34px;height:34px}
   .signup-table .value-cell{font-size:20px}
 }
-@media(max-width:560px){.draft-team-overlay{top:auto;bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));transform:none;width:min(310px,calc(100vw - 16px));max-height:42vh;padding:12px 48px 12px 12px}.draft-team-overlay.is-collapsed{transform:translateX(calc(-100% + 44px))}.draft-team-toggle{top:8px;right:5px;width:34px;height:38px}.draft-team-overlay h2{font-size:19px}.draft-team-budget{margin-bottom:8px;padding-bottom:7px}.draft-team-budget strong{font-size:21px}.draft-team-roster{gap:6px}.draft-team-player{gap:7px;padding-top:6px}.sortbar{align-items:flex-start;flex-direction:column}.sortbar label{width:100%;align-items:flex-start;flex-direction:column}.sortbar select{width:100%}.cap-banner{grid-template-columns:1fr}}
+@media(max-width:560px){.draft-team-overlay{width:min(340px,calc(100vw - 8px));max-height:78vh;padding:14px 54px 14px 12px}.draft-team-overlay.is-collapsed{transform:translateX(calc(-100% + 48px)) translateY(-50%)}.draft-team-toggle{width:48px;min-height:148px}.draft-team-heading h2{font-size:17px}.draft-team-budget strong{font-size:24px}.draft-team-overlay .season2-team-player{grid-template-columns:18px 28px minmax(0,1fr);gap:5px}.draft-team-overlay .season2-team-avatar,.draft-team-overlay .season2-team-avatar img{width:28px;height:28px}.draft-team-overlay .season2-team-player-value{font-size:9px}.draft-team-overlay .season2-team-player-hours{font-size:8px}.sortbar{align-items:flex-start;flex-direction:column}.sortbar label{width:100%;align-items:flex-start;flex-direction:column}.sortbar select{width:100%}.cap-banner{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="season2-theme">
@@ -155,8 +159,11 @@
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 <div class="more" id="more" hidden></div>
-<aside id="draftTeamOverlay" class="draft-team-overlay" aria-label="Your draft team" role="status" aria-live="polite" hidden>
-  <button id="draftTeamToggle" class="draft-team-toggle" type="button" aria-controls="draftTeamPanelContent" aria-expanded="true" aria-label="Collapse team panel">←</button>
+<aside id="draftTeamOverlay" class="draft-team-overlay" aria-label="Draft Panel" role="status" aria-live="polite" hidden>
+  <button id="draftTeamToggle" class="draft-team-toggle" type="button" aria-controls="draftTeamPanelContent" aria-expanded="true" aria-label="Collapse Draft Panel">
+    <span class="draft-team-toggle-arrow" aria-hidden="true">←</span>
+    <span class="draft-team-toggle-title">Draft Panel</span>
+  </button>
   <div id="draftTeamPanelContent"></div>
 </aside>
 <dialog id="yourPickPopup" class="prompt-dialog" aria-labelledby="yourPickTitle">
@@ -192,50 +199,38 @@
     const value = Number(raw);
     return capFormat.format(Number.isSafeInteger(value) && value >= 0 ? value : 0);
   };
+  const syncDraftPanelToggle = () => {
+    draftTeamOverlay.classList.toggle('is-collapsed', draftTeamPanelCollapsed);
+    draftTeamToggle.querySelector('.draft-team-toggle-arrow').textContent = draftTeamPanelCollapsed ? '→' : '←';
+    draftTeamToggle.setAttribute('aria-label', `${draftTeamPanelCollapsed ? 'Expand' : 'Collapse'} Draft Panel`);
+    draftTeamToggle.setAttribute('aria-expanded', String(!draftTeamPanelCollapsed));
+  };
   const updateDraftTeamOverlay = () => {
     if (!draftState.active || !draftState.captainTeamId) {
       draftTeamOverlay.hidden = true;
       draftTeamPanelContent.textContent = '';
       draftTeamPanelCollapsed = false;
-      draftTeamOverlay.classList.remove('is-collapsed');
-      draftTeamToggle.textContent = '←';
-      draftTeamToggle.setAttribute('aria-label', 'Collapse team panel');
-      draftTeamToggle.setAttribute('aria-expanded', 'true');
+      syncDraftPanelToggle();
       return;
     }
     const team = (draftState.teams || []).find(item => item.id === draftState.captainTeamId);
     if (!team) {
       draftTeamOverlay.hidden = true;
       draftTeamPanelContent.textContent = '';
+      draftTeamPanelCollapsed = false;
+      syncDraftPanelToggle();
       return;
     }
-    const captain = team.captain && team.captain.id ? [team.captain] : [];
-    const picks = (draftState.picks || []).filter(pick => pick.teamId === team.id);
-    const pickedIds = new Set(picks.map(pick => pick.id));
-    const players = [
-      ...captain,
-      ...picks,
-      ...(team.players || []).filter(player => player.id !== (team.captain || {}).id && !pickedIds.has(player.id)),
-    ];
-    const budget = draftState.teamBudgets[team.id];
-    draftTeamPanelContent.innerHTML = `<h2>${MHL.esc(team.name || 'Your Team')}</h2>
+    const roster = teamRosterHtml(team, true);
+    const teamLogo = teamLogoMarkup(team);
+    const budget = team.remainingBudget ?? draftState.teamBudgets[team.id];
+    draftTeamPanelContent.innerHTML = `<div class="draft-team-heading"><div class="season2-team-logo">${teamLogo}</div>
+      <h2 title="${MHL.esc(team.name || 'Your Team')}">${MHL.esc(team.name || 'Your Team')}</h2></div>
       <div class="draft-team-budget"><span>Remaining budget</span><strong>${MHL.esc(formatCap(budget))}</strong></div>
-      ${players.length ? `<ul class="draft-team-roster">${players.map(player => `<li class="draft-team-player">
-        <span class="draft-team-avatar">${player.photo
-          ? `<img src="${MHL.esc(player.photo)}" alt="" loading="lazy"><span hidden>${MHL.esc((player.name || '?').slice(0, 1).toUpperCase())}</span>`
-          : MHL.esc((player.name || '?').slice(0, 1).toUpperCase())}</span>
-        <span class="draft-team-player-info"><strong class="draft-team-player-name">${MHL.esc(player.name || 'Unnamed player')}</strong>
-          <span class="draft-team-player-discord">Discord: ${MHL.esc(player.discord || '—')}</span>
-          <span class="draft-team-player-hours">Hours on Puck: ${Number(player.hours) || 0}</span>
-          <span class="draft-team-player-values"><span>Skater: <strong>${MHL.esc(formatValue(player.skaterValue ?? player.value))}</strong></span>
-            <span>Goalie: <strong>${MHL.esc(formatValue(player.goalieValue ?? player.value))}</strong></span></span></span>
-      </li>`).join('')}</ul>` : '<p class="season2-team-empty">No players yet.</p>'}`;
-    draftTeamOverlay.classList.toggle('is-collapsed', draftTeamPanelCollapsed);
-    draftTeamToggle.textContent = draftTeamPanelCollapsed ? '→' : '←';
-    draftTeamToggle.setAttribute('aria-label', draftTeamPanelCollapsed ? 'Expand team panel' : 'Collapse team panel');
-    draftTeamToggle.setAttribute('aria-expanded', String(!draftTeamPanelCollapsed));
+      ${roster ? `<ol class="season2-team-roster draft-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}`;
+    syncDraftPanelToggle();
     draftTeamOverlay.hidden = false;
-    draftTeamOverlay.querySelectorAll('.draft-team-avatar img').forEach(image => image.addEventListener('error', () => {
+    draftTeamOverlay.querySelectorAll('.season2-team-avatar img, .season2-team-logo img').forEach(image => image.addEventListener('error', () => {
       image.hidden = true;
       image.nextElementSibling.hidden = false;
     }, { once: true }));
@@ -290,15 +285,41 @@
   const showBuyControls = () => draftState.enableBuying && !!draftState.captainTeamId;
   const shortPlayerName = name => String(name || 'Unnamed player').length > 16
     ? `${String(name).slice(0, 16)}…` : String(name || 'Unnamed player');
-  const teamPlayerRow = (player, number) => {
+  const teamPlayerRow = (player, number, showStats = false, isCaptain = false) => {
     const name = player.name || 'Unnamed player';
     const value = Math.max(Number(player.skaterValue) || 0, Number(player.goalieValue) || 0);
-    return `<li class="season2-team-player"><span class="season2-team-player-number">${MHL.esc(number)}.</span>
+    const playerValue = showStats
+      ? `<small class="season2-team-player-value"><span>S/${formatValue(player.skaterValue ?? player.value)}</span>
+          <span>G/${formatValue(player.goalieValue ?? player.value)}</span></small>
+        <small class="season2-team-player-hours">Hours on Puck: ${Number(player.hours) || 0}</small>`
+      : `<small class="season2-team-player-value">${value ? formatValue(value) : valueFormat.format(0)}</small>`;
+    const numberMarkup = isCaptain
+      ? '<span class="season2-team-player-number season2-team-player-captain" title="Captain" role="img" aria-label="Captain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h14l1-8-4 3-4-8-4 8-4-3 1 8zm0 2v2h14v-2H5z"/></svg></span>'
+      : `<span class="season2-team-player-number">${MHL.esc(number)}.</span>`;
+    return `<li class="season2-team-player">${numberMarkup}
       <span class="season2-team-avatar">${player.photo
         ? `<img src="${MHL.esc(player.photo)}" alt="" loading="lazy"><span hidden>${MHL.esc(name.slice(0, 1).toUpperCase())}</span>`
         : MHL.esc(name.slice(0, 1).toUpperCase())}</span>
       <span class="season2-team-player-info"><strong class="season2-team-player-name" title="${MHL.esc(name)}">${MHL.esc(shortPlayerName(name))}</strong>
-        <small class="season2-team-player-value">${value ? formatValue(value) : valueFormat.format(0)}</small></span></li>`;
+        ${playerValue}</span></li>`;
+  };
+  const teamLogoMarkup = team => team.logo
+    ? `<img src="${MHL.esc(team.logo)}" alt="${MHL.esc(team.name || 'Team')} logo" loading="lazy"><span class="season2-team-logo-fallback" hidden>${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`
+    : `<span class="season2-team-logo-fallback" aria-hidden="true">${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`;
+  const teamRosterHtml = (team, showStats = false) => {
+    const assignedPlayers = (team.players || []).filter(player => player.team === team.id);
+    const assignedPlayerIds = new Set(assignedPlayers.map(player => player.id));
+    const hasAssignedCaptain = team.captain && team.captain.id && team.captain.team === team.id;
+    const captain = hasAssignedCaptain ? teamPlayerRow(team.captain, 1, showStats, true) : '';
+    const picks = (draftState.picks || []).filter(pick =>
+      pick.teamId === team.id && assignedPlayerIds.has(pick.id));
+    const pickedIds = new Set(picks.map(pick => pick.id));
+    const pickedRows = picks.map(pick => teamPlayerRow(pick, pick.round, showStats));
+    const otherPlayers = assignedPlayers
+      .filter(player => player.id !== (team.captain || {}).id && !pickedIds.has(player.id))
+      .map((player, index) =>
+        teamPlayerRow(player, picks.length + index + (hasAssignedCaptain ? 2 : 1), showStats));
+    return `${captain}${pickedRows.join('')}${otherPlayers.join('')}`;
   };
   const drawTeamsBoard = () => {
     teamsBoard.hidden = !draftState.showTeams;
@@ -314,17 +335,8 @@
     }).format(Number(value) || 0);
     teamsBoard.innerHTML = `<h2 id="season2TeamsTitle">${title}</h2><div class="season2-team-grid">${
       (draftState.teams || []).map((team, index) => {
-        const captain = team.captain && team.captain.id ? teamPlayerRow(team.captain, 1) : '';
-        const picks = (draftState.picks || []).filter(pick => pick.teamId === team.id);
-        const pickedIds = new Set(picks.map(pick => pick.id));
-        const pickedRows = picks.map(pick => teamPlayerRow(pick, pick.round));
-        const otherPlayers = (team.players || [])
-          .filter(player => player.id !== (team.captain || {}).id && !pickedIds.has(player.id))
-          .map((player, index) => teamPlayerRow(player, picks.length + index + 2));
-        const roster = `${captain}${pickedRows.join('')}${otherPlayers.join('')}`;
-        const teamLogo = team.logo
-          ? `<img src="${MHL.esc(team.logo)}" alt="${MHL.esc(team.name)} logo" loading="lazy"><span class="season2-team-logo-fallback" hidden>${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`
-          : `<span class="season2-team-logo-fallback" aria-hidden="true">${MHL.esc((team.name || '?').slice(0, 1).toUpperCase())}</span>`;
+        const roster = teamRosterHtml(team);
+        const teamLogo = teamLogoMarkup(team);
         return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card"><div class="season2-team-logo">${teamLogo}</div>
           <div class="season2-team-budget">${MHL.esc(compactBudget(team.remainingBudget))}</div>
           <h3 title="${MHL.esc(team.name)}">${MHL.esc(team.name)}</h3>
@@ -354,9 +366,10 @@
     drawTeamsBoard();
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
-    const availableSignups = signups().filter(player =>
-      !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
-    const list = availableSignups.filter(player => {
+    const eligibleSignups = signups().filter(player => !player.team);
+    const availableSignups = eligibleSignups.filter(player =>
+      !captainIds.has(player.id) && draftPrice(player) > 0);
+    const filteredSignups = eligibleSignups.filter(player => {
       const position = String(player.position || '').toLocaleLowerCase();
       const matchesPosition = signupFilter === 'all' || (signupFilter === 'goalie'
         ? position === 'goalie' || position === 'flexible'
@@ -381,8 +394,11 @@
       'value-desc': (a, b) => valueOf(b) - valueOf(a) || byName(a, b),
       'value-asc': (a, b) => valueOf(a) - valueOf(b) || byName(a, b),
     };
+    const list = filteredSignups.filter(player => draftPrice(player) > 0);
+    const unvaluedPlayers = filteredSignups.filter(player => draftPrice(player) <= 0);
     list.sort(sorters[select.value]);
-    const totalSignups = availableSignups.length;
+    unvaluedPlayers.sort(sorters[select.value]);
+    const totalSignups = eligibleSignups.length;
     const averageValue = key => {
       const valueOf = (player, valueKey) => Number(player[valueKey] ?? player.value) || 0;
       const eligible = availableSignups.filter(player => key === 'goalieValue'
@@ -392,11 +408,11 @@
       const average = eligible.reduce((sum, player) => sum + valueOf(player, key), 0) / eligible.length;
       return averageValueFormat.format(Math.ceil(average / 100000) * 100000);
     };
-    document.getElementById('count').textContent = `${totalSignups} ${totalSignups === 1 ? 'signup' : 'signups'} (est possible teams ${Math.floor(totalSignups / 8)}) · Avg Skater Value ${averageValue('skaterValue')} · Avg Goalie Value ${averageValue('goalieValue')}`;
-    if (!list.length) {
+    document.getElementById('count').textContent = `${totalSignups} ${totalSignups === 1 ? 'signup' : 'signups'} (est possible teams ${Math.floor(availableSignups.length / 8)}) · Avg Skater Value ${averageValue('skaterValue')} · Avg Goalie Value ${averageValue('goalieValue')}`;
+    if (!list.length && !unvaluedPlayers.length) {
       host.innerHTML = query
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
-        : signupFilter !== 'all' && availableSignups.length
+        : signupFilter !== 'all' && eligibleSignups.length
           ? MHL.empty('No players match your filter', 'Try another player filter.')
         : signups().length
           ? MHL.empty('No unassigned players to show', 'Players disappear from this list after they are assigned to a team.')
@@ -404,9 +420,13 @@
       return;
     }
     const showActions = showPickControls() || showBuyControls();
-    host.innerHTML = `<div class="tbl-wrap signup-wrap"><table class="tbl signup-table${showActions ? ' has-action' : ''}">${tableHead(showActions, 'Actions')}
-      <tbody>${list.map(player => `<tr>${playerCells(player)}${showActions ? actionCell(player) : ''}</tr>`).join('')}</tbody>
+    const playerTable = (players, includeActions) => `<div class="tbl-wrap signup-wrap"><table class="tbl signup-table${includeActions ? ' has-action' : ''}">${tableHead(includeActions, 'Actions')}
+      <tbody>${players.map(player => `<tr>${playerCells(player)}${includeActions ? actionCell(player) : ''}</tr>`).join('')}</tbody>
     </table></div>`;
+    host.innerHTML = `${list.length ? playerTable(list, showActions) : ''}
+      ${unvaluedPlayers.length ? `<section class="unvalued-players" aria-labelledby="unvaluedPlayersTitle">
+        <h2 id="unvaluedPlayersTitle">Unvalued Players</h2>${playerTable(unvaluedPlayers, false)}
+      </section>` : ''}`;
   }
   async function loadDraftState() {
     const response = await fetch('/api/draft', { cache: 'no-store' });
@@ -559,10 +579,7 @@
   });
   draftTeamToggle.addEventListener('click', () => {
     draftTeamPanelCollapsed = !draftTeamPanelCollapsed;
-    draftTeamOverlay.classList.toggle('is-collapsed', draftTeamPanelCollapsed);
-    draftTeamToggle.textContent = draftTeamPanelCollapsed ? '→' : '←';
-    draftTeamToggle.setAttribute('aria-label', draftTeamPanelCollapsed ? 'Expand team panel' : 'Collapse team panel');
-    draftTeamToggle.setAttribute('aria-expanded', String(!draftTeamPanelCollapsed));
+    syncDraftPanelToggle();
   });
   document.getElementById('signupFilters').addEventListener('click', event => {
     const button = event.target.closest('button[data-filter]');
