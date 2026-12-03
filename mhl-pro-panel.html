@@ -29,9 +29,10 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .pro-panel-form .btn{min-height:42px;border:1px solid rgba(216,177,93,.7);border-radius:3px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-weight:800;letter-spacing:.05em}
 .pro-panel-form .btn:hover,.anthem-card-actions button:hover{filter:brightness(1.08);transform:translateY(-1px)}
 .pro-panel-form .btn.line,.anthem-card-actions button.line{border-color:rgba(216,177,93,.58);background:transparent;color:#e3c27a}
-.anthem-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;margin-top:22px}
-.anthem-editor-main,.anthem-editor-art{min-width:0}
-.anthem-editor-art{width:min(100%,320px);margin:0 auto}
+.anthem-card-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:start;gap:clamp(20px,4vw,48px)}
+.anthem-card-intro,.anthem-editor,.anthem-editor-main,.anthem-editor-art{min-width:0}
+.anthem-editor{margin:0}
+.anthem-editor-art{width:min(100%,260px);margin:0 auto}
 .anthem-artwork{position:relative;display:grid;place-items:center;aspect-ratio:1/1;width:100%;overflow:hidden;border:1px dashed rgba(216,177,93,.56);background:radial-gradient(circle at 50% 35%,rgba(216,177,93,.12),transparent 58%),#081321;color:#d8b15d;text-align:center;cursor:pointer}
 .anthem-artwork img{position:absolute;width:100%;height:100%;object-fit:cover}
 .anthem-artwork img[hidden]{display:none}
@@ -46,8 +47,12 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .anthem-file-name{overflow:hidden;color:#9eafbf;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .anthem-transport{display:flex;align-items:center;justify-content:center;gap:12px;margin:18px 0}
 .anthem-transport button{min-width:52px;min-height:42px;border:1px solid rgba(216,177,93,.4);background:#091725;color:#e7d4a7;font-weight:700;cursor:pointer}
-.anthem-transport .anthem-play{min-width:110px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717}
-.anthem-trim-track{position:relative;height:54px;overflow:hidden;border:1px solid rgba(150,178,204,.25);background:#050b12}
+.anthem-transport .anthem-play{display:grid;width:44px;min-width:44px;height:44px;place-items:center;border:1px solid rgba(216,177,93,.7);border-radius:50%;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717}
+.anthem-play svg{width:20px;height:20px;fill:currentColor}
+.anthem-media-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:12px;width:100%;max-width:680px;margin:0 auto}
+.anthem-video-preview{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;border:1px solid rgba(150,178,204,.25);background:#050b12}
+.anthem-timeline{min-width:0}
+.anthem-trim-track{position:relative;height:44px;overflow:hidden;border:1px solid rgba(150,178,204,.25);background:#050b12}
 .anthem-trim-window{position:absolute;top:0;bottom:0;left:0;width:100%;border:2px solid #d8b15d;box-sizing:border-box;background:linear-gradient(180deg,rgba(216,177,93,.23),rgba(216,177,93,.08));cursor:ew-resize}
 .anthem-trim-window::before,.anthem-trim-window::after{position:absolute;top:0;bottom:0;width:5px;background:#f0d48b;content:""}
 .anthem-trim-window::before{left:0}.anthem-trim-window::after{right:0}
@@ -56,7 +61,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .anthem-track-range::-moz-range-track{height:100%;background:transparent}
 .anthem-track-range::-webkit-slider-thumb{width:7px;height:100%;appearance:none;border:0;background:#f0d48b}
 .anthem-track-range::-moz-range-thumb{width:7px;height:100%;border:0;border-radius:0;background:#f0d48b}
-.anthem-trim-label{display:flex;justify-content:space-between;margin-top:7px;color:#9eafbf;font-size:11px}
+.anthem-trim-label{display:flex;justify-content:space-between;gap:4px;margin-top:7px;color:#9eafbf;font-size:10px}
 .anthem-save-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .anthem-save-actions button{min-height:48px}
 .anthem-library{grid-column:1/-1}
@@ -80,7 +85,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .pro-panel-preview-note{margin:0 0 18px;padding:14px 18px;border:1px solid rgba(201,163,92,.42);background:linear-gradient(110deg,rgba(201,163,92,.14),rgba(7,17,29,.82));color:#e3c47c;font-size:13px}
 .pro-panel-status[hidden],[hidden]{display:none!important}
 @media(max-width:600px){.pro-panel-shell{width:calc(100% - 24px);padding-top:14px}}
-@media(max-width:720px){.anthem-editor{grid-template-columns:1fr}}
+@media(max-width:760px){.anthem-card-layout{grid-template-columns:1fr}.anthem-card-intro p{max-width:65ch}}
 </style>
 </head>
 <body class="mhl-pro-panel-page">
@@ -96,48 +101,56 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     <p class="pro-panel-status" id="panelStatus" role="status" aria-live="polite"></p>
     <section class="pro-panel-content" id="panelContent" hidden>
       <section class="pro-panel-card" id="anthemCard" hidden aria-labelledby="anthemHeading">
-        <h2 id="anthemHeading">Player anthem</h2>
-        <p>Upload an MP4 file up to 20MB. Only 15 seconds of the song will be played. Choose to make your entry public or private. You can replace or remove your anthem at any time.</p>
-        <p class="pro-panel-note">Available to MHL Pro Deluxe, MHL Pro Elite, or players with at least €15 in linked lifetime donations. MP4 only; YouTube links are not supported.</p>
-        <div class="anthem-editor">
-          <div class="anthem-editor-main">
-            <div class="pro-panel-form">
-              <div>
-                <label for="anthemName">Anthem display name</label>
-                <input id="anthemName" type="text" maxlength="80" placeholder="Name this anthem">
-              </div>
-              <div class="anthem-editor-art">
-                <label for="anthemArtwork">Preview image</label>
-                <label class="anthem-artwork" for="anthemArtwork">
-                  <img id="anthemArtworkPreview" alt="" hidden>
-                  <span id="anthemArtworkPrompt">Choose artwork<br>Click to upload</span>
-                  <input id="anthemArtwork" type="file" accept="image/png,image/jpeg,image/webp">
+        <div class="anthem-card-layout">
+          <div class="anthem-card-intro">
+            <h2 id="anthemHeading">Player anthem</h2>
+            <p>Upload an MP4 file up to 20MB. Only 15 seconds of the song will be played. Choose to make your entry public or private. You can replace or remove your anthem at any time.</p>
+            <p class="pro-panel-note">Available to MHL Pro Deluxe, MHL Pro Elite, or players with at least €15 in linked lifetime donations. MP4 only; YouTube links are not supported.</p>
+          </div>
+          <div class="anthem-editor">
+            <div class="anthem-editor-main">
+              <div class="pro-panel-form">
+                <div>
+                  <label for="anthemName">Anthem display name</label>
+                  <input id="anthemName" type="text" maxlength="80" placeholder="Name this anthem">
+                </div>
+                <div class="anthem-editor-art">
+                  <label for="anthemArtwork">Preview image</label>
+                  <label class="anthem-artwork" for="anthemArtwork">
+                    <img id="anthemArtworkPreview" alt="" hidden>
+                    <span id="anthemArtworkPrompt">Choose artwork<br>Click to upload</span>
+                    <input id="anthemArtwork" type="file" accept="image/png,image/jpeg,image/webp">
+                  </label>
+                </div>
+                <div>
+                  <label>Preview and trim (15-second maximum)</label>
+                  <div class="anthem-transport">
+                    <button id="anthemBack" type="button" aria-label="Back 10 seconds">−10 sec</button>
+                    <button id="anthemPlay" class="anthem-play" type="button" aria-label="Play anthem preview"></button>
+                    <button id="anthemForward" type="button" aria-label="Forward 10 seconds">+10 sec</button>
+                  </div>
+                  <div class="anthem-media-row">
+                    <video id="anthemVideo" class="anthem-video-preview" playsinline preload="auto"></video>
+                    <div class="anthem-timeline">
+                      <div class="anthem-trim-track" id="anthemTrimTrack">
+                        <div class="anthem-trim-window" id="anthemTrimWindow"></div>
+                        <input class="anthem-track-range" id="anthemTrimStart" type="range" min="0" max="0" step="0.1" value="0" aria-label="Choose anthem segment position">
+                      </div>
+                      <div class="anthem-trim-label"><span id="anthemTrimFrom">Start 0:00</span><span id="anthemTrimTo">End 0:15</span><span id="anthemDuration">Duration 0:00</span></div>
+                    </div>
+                  </div>
+                </div>
+                <label class="anthem-file-picker" for="anthemFile" tabindex="0" role="button">
+                  <svg class="anthem-file-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3.75h7l5 5v11.5a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2v-13a2.5 2.5 0 0 1 2-2.5Z" stroke="currentColor" stroke-width="1.6"/><path d="M14 4v5h5M8 14h8M8 17h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                  <span class="anthem-file-copy"><strong>Choose an MP4 file</strong><span class="anthem-file-name" id="anthemFileName">No video selected</span></span>
+                  <input id="anthemFile" type="file" accept="video/mp4,.mp4">
                 </label>
-              </div>
-              <div>
-                <label>Preview and trim (15-second maximum)</label>
-                <video id="anthemVideo" hidden playsinline preload="metadata"></video>
-                <div class="anthem-transport">
-                  <button id="anthemBack" type="button" aria-label="Back 10 seconds">−10 sec</button>
-                  <button id="anthemPlay" class="anthem-play" type="button">Play</button>
-                  <button id="anthemForward" type="button" aria-label="Forward 10 seconds">+10 sec</button>
-                </div>
-                <div class="anthem-trim-track" id="anthemTrimTrack">
-                  <div class="anthem-trim-window" id="anthemTrimWindow"></div>
-                  <input class="anthem-track-range" id="anthemTrimStart" type="range" min="0" max="0" step="0.1" value="0" aria-label="Choose anthem segment position">
-                </div>
-                <div class="anthem-trim-label"><span id="anthemTrimFrom">Start 0:00</span><span id="anthemTrimTo">End 0:15</span><span id="anthemDuration">Duration 0:00</span></div>
-              </div>
-              <label class="anthem-file-picker" for="anthemFile" tabindex="0" role="button">
-                <svg class="anthem-file-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3.75h7l5 5v11.5a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2v-13a2.5 2.5 0 0 1 2-2.5Z" stroke="currentColor" stroke-width="1.6"/><path d="M14 4v5h5M8 14h8M8 17h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                <span class="anthem-file-copy"><strong>Choose an MP4 file</strong><span class="anthem-file-name" id="anthemFileName">No video selected</span></span>
-                <input id="anthemFile" type="file" accept="video/mp4,.mp4">
-              </label>
-              <div>
-                <label>Publish setting</label>
-                <div class="anthem-save-actions">
-                  <button class="btn line" id="savePrivate" type="button">Keep To My Self</button>
-                  <button class="btn" id="savePublic" type="button">Allow MHL Pro Public Access</button>
+                <div>
+                  <label>Publish setting</label>
+                  <div class="anthem-save-actions">
+                    <button class="btn line" id="savePrivate" type="button">Keep To My Self</button>
+                    <button class="btn" id="savePublic" type="button">Allow MHL Pro Public Access</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -175,6 +188,12 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   let trimStart = 0;
   let playingLibraryAudio = null;
   const maxClip = 15;
+  const setPreviewPlayState = playing => {
+    $('anthemPlay').innerHTML = playing
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h5v16H6zM13 4h5v16h-5z"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
+    $('anthemPlay').setAttribute('aria-label', playing ? 'Pause anthem preview' : 'Play anthem preview');
+  };
   const formatTime = seconds => {
     const safe = Math.max(0, Math.floor(Number(seconds) || 0));
     return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
@@ -333,8 +352,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       video.pause();
       return;
     }
-    if (video.currentTime < trimStart || video.currentTime >= Math.min(trimStart + maxClip, duration))
-      video.currentTime = trimStart;
+    video.currentTime = trimStart;
     try {
       await video.play();
     } catch (error) {
@@ -352,8 +370,9 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       video.currentTime = trimStart;
     }
   });
-  video.addEventListener('play', () => { $('anthemPlay').textContent = 'Pause'; });
-  video.addEventListener('pause', () => { $('anthemPlay').textContent = 'Play'; });
+  video.addEventListener('play', () => setPreviewPlayState(true));
+  video.addEventListener('pause', () => setPreviewPlayState(false));
+  setPreviewPlayState(false);
   trimRange.addEventListener('input', updateTrimDisplay);
   $('anthemFile').addEventListener('change', () => {
     const file = $('anthemFile').files[0];
@@ -364,6 +383,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     objectUrl = file ? URL.createObjectURL(file) : '';
     video.pause();
     video.src = objectUrl;
+    video.load();
     if (!file) updateTrimDisplay();
   });
   $('anthemArtwork').addEventListener('change', () => {
