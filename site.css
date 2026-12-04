@@ -86,6 +86,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-actions .top-signup{background:var(--gold);color:var(--on-gold)}
 .top-actions .top-signup[hidden]{display:none}
 .top-actions .top-signup:hover{background:var(--gold-hi);color:var(--on-gold)}
+.player-identity{display:flex;align-items:center;gap:9px;min-width:0;max-width:min(380px,34vw)}
+.player-identity[hidden],.player-tier-badge[hidden]{display:none}
+.player-identity-name{overflow:hidden;color:var(--ink);font-size:13px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.player-tier-badge{display:inline-flex;flex:none;align-items:center;min-height:26px;padding:0 10px;border:1px solid #f0d38a;border-radius:4px;background:linear-gradient(135deg,#594019,#d8b15d 48%,#805d21);box-shadow:0 0 12px rgba(216,177,93,.25),inset 0 1px rgba(255,255,255,.32);color:#fff8e6;font-size:10px;font-weight:900;letter-spacing:.09em;line-height:1;text-shadow:0 1px 2px #3a2609;text-transform:uppercase;white-space:nowrap}
 .player-notifications{position:fixed;top:80px;right:clamp(16px,1.5vw,24px);z-index:31;display:flex;justify-content:flex-end}
 .player-notifications[hidden]{display:none}
 .notification-toggle{position:relative;display:grid;width:42px;height:36px;place-items:center;border:1px solid transparent;background:transparent;color:var(--gold);transform-origin:top right}
@@ -617,6 +621,9 @@ dialog.prompt-dialog::backdrop{background:#000b}
   .top-brand-title{font-size:13px}
   .top-actions{gap:6px}
   .top-actions .btn{min-height:38px;padding:0 10px;font-size:9px;letter-spacing:.1em}
+  .player-identity{max-width:52vw;gap:6px}
+  .player-identity-name{max-width:18vw;font-size:11px}
+  .player-tier-badge{min-height:24px;padding:0 7px;font-size:8px;letter-spacing:.06em}
   .header-icon-link{width:36px;height:36px;padding:2px}
   .steam-login-top.is-profile{width:36px;height:36px;min-height:36px;padding:0}
   .top-nav{grid-column:1/-1;grid-row:2}

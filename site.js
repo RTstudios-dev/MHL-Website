@@ -27,6 +27,21 @@
       ? `<img src="${esc(signup.photo)}" alt="">`
       : `<span>${esc(name.trim().charAt(0).toUpperCase() || 'S')}</span>`;
   };
+  M.refreshPlayerTier = async function () {
+    const badge = document.getElementById('playerTierBadge');
+    const response = await fetch('/api/mhl-pro', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not load your MHL tier.');
+    const result = await response.json();
+    if (!result.membership) {
+      badge.hidden = true;
+      badge.textContent = '';
+      badge.removeAttribute('title');
+      return;
+    }
+    badge.textContent = result.membership.tierName;
+    badge.title = result.membership.tierName;
+    badge.hidden = false;
+  };
   const addCaptainScheduleLink = async () => {
     const response = await fetch('/api/draft', { cache: 'no-store' });
     const result = await response.json();
@@ -60,6 +75,13 @@
     }, 10000);
   };
   M.refreshPlayerButton = async function () {
+    const identity = document.getElementById('playerIdentity');
+    const identityName = document.getElementById('playerIdentityName');
+    const tierBadge = document.getElementById('playerTierBadge');
+    identity.hidden = true;
+    identityName.textContent = '';
+    tierBadge.hidden = true;
+    tierBadge.textContent = '';
     const sessionResponse = await fetch('/api/player/me', { cache: 'no-store' });
     if (!sessionResponse.ok) throw new Error('Could not check Steam sign-in.');
     const session = await sessionResponse.json();
@@ -83,8 +105,12 @@
     }
     if (!signupResponse.ok) throw new Error('Could not load your player profile.');
     const result = await signupResponse.json();
+    identityName.textContent = result.signup.discord || result.signup.name;
+    identityName.title = identityName.textContent;
+    identity.hidden = false;
     showSteamProfileButton(result.signup);
     document.querySelector('.top-signup').hidden = true;
+    M.refreshPlayerTier().catch(error => console.error('Could not update the MHL tier badge:', error));
     notificationsEnabled = true;
     M.refreshNotifications().catch(error => console.error('Could not load player notifications:', error));
     addCaptainScheduleLink().catch(error => console.error('Could not check team captain status:', error));
@@ -249,7 +275,12 @@
         <span class="top-brand-title"><span>Miniature</span><span>Hockey League</span></span>
       </a>
       <nav class="top-nav" aria-label="Main">${NAV.map(([h, t]) => `<a href="${h}"${cur(h)}>${t}</a>`).join('')}</nav>
-      <div class="top-actions"><a class="btn top-signup" href="/sign-up">Sign Up for season 2</a><span id="discordSlot"></span></div>`;
+      <div class="top-actions"><a class="btn top-signup" href="/sign-up">Sign Up for season 2</a><span id="discordSlot"></span>
+        <span class="player-identity" id="playerIdentity" hidden>
+          <span class="player-identity-name" id="playerIdentityName"></span>
+          <span class="player-tier-badge" id="playerTierBadge" hidden></span>
+        </span>
+      </div>`;
     const notificationRoot = document.createElement('div');
     notificationRoot.className = 'player-notifications';
     notificationRoot.id = 'playerNotifications';

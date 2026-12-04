@@ -5102,8 +5102,8 @@ const handleRequest = async (req, res) => {
           error: `Your membership allows up to ${initialUploadLimit} personal anthem${initialUploadLimit === 1 ? '' : 's'}. Remove one before adding another.`,
         });
 
-      const contentType = String(req.headers['content-type'] || '').toLowerCase();
-      if (!contentType.startsWith('multipart/form-data;'))
+      const contentType = String(req.headers['content-type'] || '');
+      if (!/^multipart\/form-data\s*;/i.test(contentType))
         return send(res, 400, { error: 'Upload your anthem using the panel form.' });
       let parts;
       try {
