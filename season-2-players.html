@@ -240,7 +240,7 @@
   };
   const showPickControls = () => draftState.active && !!draftState.captainTeamId;
   const pickButton = player => {
-    if (draftPrice(player) <= 0) return '';
+    if (player.team || draftPrice(player) <= 0) return '';
     if ((draftState.captainSignupIds || []).includes(player.id)) {
       return '<span class="captain-unavailable" aria-label="Team captains cannot be drafted">Captain</span>';
     }
@@ -251,7 +251,7 @@
       aria-label="Pick ${MHL.esc(player.name)}"${disabled ? ' disabled' : ''}>Pick</button>`;
   };
   const buyButton = player => {
-    if (draftPrice(player) <= 0) return '';
+    if (player.team || draftPrice(player) <= 0) return '';
     if ((draftState.captainSignupIds || []).includes(player.id)) return '';
     const budget = Number(draftState.teamBudgets[draftState.captainTeamId]) || 0;
     const disabled = ownSignupId === player.id || draftPrice(player) > budget;
@@ -294,11 +294,11 @@
         teamPlayerRow(player, picks.length + index + (hasCaptain ? 2 : 1), showStats));
     return `${captain}${pickedRows.join('')}${otherPlayers.join('')}`;
   };
+  const draftPickDurationMs = 5 * 60 * 1000;
   const updateDraftCountdown = () => {
     const timer = teamsBoard.querySelector('#draftPickTimer');
     if (!timer) return;
-    const duration = 5 * 60 * 1000;
-    const remaining = Math.max(0, duration - (Date.now() - Number(draftState.turnStartedAt)));
+    const remaining = Math.max(0, draftPickDurationMs - (Date.now() - Number(draftState.turnStartedAt)));
     const seconds = Math.ceil(remaining / 1000);
     timer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   };
@@ -311,7 +311,7 @@
     const title = draftState.active
       ? draftState.complete
         ? 'Season 2 Teams - <strong>Finished</strong>'
-        : 'Season 2 Teams - <strong><span id="draftPickTimer">05:00</span> until next pick</strong>'
+        : `Season 2 Teams - <strong><span id="draftPickTimer">05:00</span> - Round ${Number(draftState.round) || 1}</strong>`
       : 'Season 2 Teams';
     const compactBudget = value => new Intl.NumberFormat('en-US', {
       notation: 'compact', maximumFractionDigits: 0,
@@ -351,10 +351,10 @@
     drawTeamsBoard();
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
-    const eligibleSignups = signups().filter(player => !player.team);
-    const availableSignups = eligibleSignups.filter(player =>
-      !captainIds.has(player.id) && draftPrice(player) > 0);
-    const filteredSignups = eligibleSignups.filter(player => {
+    const allSignups = signups();
+    const availableSignups = allSignups.filter(player =>
+      !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
+    const filteredSignups = allSignups.filter(player => {
       const position = String(player.position || '').toLocaleLowerCase();
       const matchesPosition = signupFilter === 'all' || (signupFilter === 'goalie'
         ? position === 'goalie' || position === 'flexible'
@@ -383,7 +383,7 @@
     const unvaluedPlayers = filteredSignups.filter(player => draftPrice(player) <= 0);
     list.sort(sorters[select.value]);
     unvaluedPlayers.sort(sorters[select.value]);
-    const totalSignups = eligibleSignups.length;
+    const totalSignups = allSignups.length;
     const averageValue = key => {
       const valueOf = (player, valueKey) => Number(player[valueKey] ?? player.value) || 0;
       const eligible = availableSignups.filter(player => key === 'goalieValue'
@@ -397,10 +397,10 @@
     if (!list.length && !unvaluedPlayers.length) {
       host.innerHTML = query
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
-        : signupFilter !== 'all' && eligibleSignups.length
+        : signupFilter !== 'all' && allSignups.length
           ? MHL.empty('No players match your filter', 'Try another player filter.')
-        : signups().length
-          ? MHL.empty('No unassigned players to show', 'Players disappear from this list after they are assigned to a team.')
+        : allSignups.length
+          ? MHL.empty('No players to show', 'Try changing your player filter.')
           : MHL.empty('No Season 2 signups yet', 'Use Sign Up Here to add the first player.');
       return;
     }

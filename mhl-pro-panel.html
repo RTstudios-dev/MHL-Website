@@ -22,69 +22,96 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 #anthemCard{grid-column:1/-1}
 .pro-panel-card h2{margin:0 0 10px;color:#f3efe6;font:700 22px var(--disp);letter-spacing:-.02em}
 .pro-panel-card p{color:#aab8c5;font-size:13px}
-.pro-panel-form{display:grid;gap:12px;margin-top:22px;flex:1;min-height:0;align-content:start}
+.pro-panel-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;gap:12px;margin-top:0;flex:1;min-height:0;align-content:start;box-sizing:border-box}
+.anthem-editor-name{grid-column:1/-1;grid-row:1;display:flex;flex-direction:column;justify-content:center;min-width:0}
 .pro-panel-form label{display:block;margin-bottom:7px;color:#c5d0d8;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-.pro-panel-form input,.pro-panel-form select{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid rgba(150,178,204,.3);border-radius:3px;background:#07111d;color:#edf2f6;font:inherit}
+.pro-panel-form input,.pro-panel-form select{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid rgba(150,178,204,.3);border-radius:0;background:#07111d;color:#edf2f6;font:inherit}
 .pro-panel-form input[type=file]{padding:6px}
-.pro-panel-form input[type=file]::file-selector-button{margin-right:10px;padding:9px 12px;border:0;border-radius:2px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font:700 11px var(--body);letter-spacing:.06em;text-transform:uppercase}
-.pro-panel-form .btn{min-height:48px;border:1px solid rgba(216,177,93,.7);border-radius:3px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-weight:800;letter-spacing:.05em}
+.pro-panel-form input[type=file]::file-selector-button{margin-right:10px;padding:9px 12px;border:0;border-radius:0;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font:700 11px var(--body);letter-spacing:.06em;text-transform:uppercase}
+.pro-panel-form .btn{min-height:48px;border:1px solid rgba(216,177,93,.7);border-radius:0;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-weight:800;letter-spacing:.05em}
 .pro-panel-form .btn:hover,.anthem-card-actions button:hover{filter:brightness(1.08);transform:translateY(-1px)}
 .pro-panel-form .btn.line,.anthem-card-actions button.line{border-color:rgba(216,177,93,.58);background:transparent;color:#e3c27a}
 .anthem-editor-art .anthem-artwork{margin-bottom:0}
-.anthem-card-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:stretch;gap:clamp(20px,4vw,48px)}
+.anthem-card-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:start;gap:clamp(20px,4vw,48px)}
+.anthem-card-layout.anthem-published-only{grid-template-columns:1fr}
 .anthem-card-intro,.anthem-editor,.anthem-editor-main,.anthem-editor-art{min-width:0}
 .anthem-card-intro{display:flex;flex-direction:column}
-.anthem-library-stack{display:grid;gap:16px;min-width:0;margin-top:auto;padding-top:24px}
-.anthem-editor{display:flex;width:100%;zoom:1;justify-self:end;margin:0}
-.anthem-editor-main{display:flex;flex:1;min-height:0}
-.anthem-editor-art{width:100%;margin:0}
-.pro-panel-form .anthem-artwork{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;overflow:hidden;border:1px solid #d8b15d;background:#081321;color:#d8b15d;text-align:center;cursor:pointer}
-.anthem-artwork img{position:absolute;width:100%;height:100%;object-fit:cover}
+.anthem-library-stack{display:grid;grid-template-columns:1fr;gap:10px;min-width:0;margin-top:24px}
+.anthem-editor{display:flex;box-sizing:border-box;width:min(100%,380px);padding:16px;border:1px solid rgba(216,177,93,.38);border-radius:0;background:linear-gradient(145deg,#172b31,#0b171d 58%,#07111d);box-shadow:0 18px 40px rgba(0,0,0,.28);justify-self:end;margin:0}
+.anthem-editor-main{display:flex;width:100%;min-height:0}
+.anthem-editor-art{grid-column:1/-1;grid-row:2;display:grid;place-items:center;width:100%;margin:0}
+.anthem-editor-media{grid-column:1/-1;grid-row:3;display:flex;width:min(100%,320px);min-width:0;flex-direction:column;justify-content:center;justify-self:center}
+.anthem-file-picker{grid-column:1/-1;grid-row:4;min-width:0}
+.anthem-publish-controls{grid-column:1/-1;grid-row:5;grid-template-columns:minmax(0,1fr) minmax(120px,.8fr);align-items:center;min-width:0}
+.pro-panel-form .anthem-artwork{position:relative;display:grid;place-items:center;aspect-ratio:1/1;width:min(100%,270px);overflow:hidden;border:1px solid rgba(216,177,93,.5);border-radius:0;background:linear-gradient(145deg,#23352f,#0b171d 72%);box-shadow:none;color:#e3c47c;text-align:center;cursor:pointer}
+.anthem-artwork img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .anthem-artwork img[hidden]{display:none}
-.anthem-artwork-button{display:grid;box-sizing:border-box;width:220px;height:60px;max-width:calc(100% - 32px);place-items:center;padding:12px;border:1px solid #d8b15d;background:#102131;color:#d8b15d;font-size:13px;font-weight:700;letter-spacing:.04em;text-align:center;text-transform:uppercase}
+.anthem-artwork::after{position:absolute;right:8px;bottom:8px;left:8px;padding:6px;border-radius:0;background:rgba(4,11,16,.78);color:#f3efe6;content:"Change cover";font-size:10px;font-weight:700;letter-spacing:.04em;opacity:0;text-align:center;transition:opacity .16s ease}
+.anthem-artwork:hover::after,.anthem-artwork:focus-within::after{opacity:1}
+.anthem-artwork-button{position:relative;z-index:1;display:grid;box-sizing:border-box;width:100%;height:100%;max-width:100%;place-items:center;padding:8px;border:0;background:transparent;color:#e3c47c;font-size:12px;font-weight:700;letter-spacing:.06em;line-height:1.3;text-align:center;text-transform:uppercase}
 .anthem-artwork input{position:absolute;width:1px;height:1px;opacity:0}
-.anthem-file-picker{display:flex!important;align-items:center;gap:12px;margin:0!important;padding:14px;border:1px solid rgba(150,178,204,.3);background:#07111d;cursor:pointer}
+.anthem-file-picker{display:flex!important;align-items:center;gap:9px;margin:0!important;padding:9px;border:1px solid rgba(150,178,204,.24);border-radius:0;background:rgba(4,12,21,.58);cursor:pointer}
 .anthem-file-picker:focus-visible{outline:2px solid #d8b15d;outline-offset:2px}
 .anthem-file-picker input{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.anthem-file-icon{width:24px;height:24px;flex:none;color:#d8b15d}
+.anthem-file-icon{width:20px;height:20px;flex:none;color:#d8b15d}
 .anthem-file-copy{display:grid;min-width:0;gap:3px}
-.anthem-file-copy strong{color:#e6edf3;font-size:12px}
-.anthem-file-name{overflow:hidden;color:#9eafbf;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.anthem-file-copy strong{color:#e6edf3;font-size:10px}
+.anthem-file-name{overflow:hidden;color:#9eafbf;font-size:10px;line-height:1.2;overflow-wrap:anywhere}
 .anthem-public-access{display:flex!important;align-items:center;gap:10px;margin:0!important;color:#c5d0d8!important;font-size:12px!important;font-weight:600!important;letter-spacing:normal!important;text-transform:none!important;cursor:pointer}
 .anthem-public-access input[type=checkbox]{width:18px;min-height:18px;flex:none;margin:0;padding:0;accent-color:#d8b15d}
-.anthem-publish-controls{display:grid;gap:12px}
-.anthem-transport{display:flex;align-items:center;justify-content:center;width:100%;margin:22px 0 24px}
-.anthem-transport .anthem-play{flex:0 0 100px;width:100px;min-width:100px;height:100px;min-height:100px;padding:0;border:0;border-radius:0;background:transparent;color:#d8b15d;cursor:pointer}
+.anthem-publish-controls{display:grid;align-content:center;gap:8px}
+.anthem-transport{display:flex;align-items:center;justify-content:center;width:100%;margin:8px 0 0}
+.anthem-transport .anthem-play{flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:0;background:transparent;color:#d8b15d;cursor:pointer}
 .anthem-transport button:focus-visible{outline:2px solid #d8b15d;outline-offset:3px}
 .anthem-play{display:grid;width:44px;min-width:44px;height:44px;min-height:44px;place-items:center;border:1px solid rgba(216,177,93,.7);border-radius:50%;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717}
 .anthem-play svg{width:20px;height:20px;fill:currentColor}
-.anthem-transport .anthem-play svg{width:94px;height:94px}
-.anthem-media-row{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:0;width:100%;margin:0 auto}
+.anthem-transport .anthem-play svg{width:32px;height:32px}
+.anthem-media-row{display:flex;flex-direction:column;align-items:stretch;gap:0;width:100%;margin:0 auto}
 .anthem-timeline{width:100%;min-width:0}
-.anthem-trim-track{position:relative;height:52px;overflow:hidden;border:1px solid #d8b15d;border-right-width:6px;background:linear-gradient(180deg,#102131,#050b12)}
+.anthem-trim-track{position:relative;height:24px;overflow:hidden;border:1px solid rgba(216,177,93,.4);border-right:5px solid #d8b15d;border-radius:0;background:linear-gradient(180deg,#263a3a,#172626)}
 .anthem-waveform{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.anthem-waveform path{fill:none;stroke:#d8b15d;stroke-width:1.6;stroke-linecap:round;opacity:.78}
-.anthem-trim-window{position:absolute;top:0;bottom:0;left:0;z-index:1;width:0;border:2px solid #d8b15d;box-sizing:border-box;background:linear-gradient(180deg,rgba(216,177,93,.32),rgba(216,177,93,.1));cursor:grab;touch-action:none}
+.anthem-waveform path{fill:none;stroke:#e6c46f;stroke-width:1.4;stroke-linecap:round;opacity:.56}
+.anthem-trim-window{position:absolute;top:0;bottom:0;left:0;z-index:1;width:0;border:1px solid #e6c46f;box-sizing:border-box;background:linear-gradient(180deg,rgba(216,177,93,.3),rgba(216,177,93,.14));cursor:grab;touch-action:none}
 .anthem-trim-window:active{cursor:grabbing}
-.anthem-trim-handle{position:absolute;top:0;bottom:0;z-index:2;width:12px;min-height:0;margin:0;padding:0;transform:translateX(-50%);border:0;border-radius:1px;background:#d8b15d;color:transparent;cursor:ew-resize;touch-action:none}
+.anthem-playhead{position:absolute;top:0;bottom:0;left:0;z-index:4;width:2px;transform:translateX(-50%);background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9);pointer-events:none}
+.anthem-playhead[hidden]{display:none}
+.anthem-trim-handle{position:absolute;top:-2px;bottom:-2px;z-index:2;width:7px;min-height:0;margin:0;padding:0;transform:translateX(-50%);border:0;border-radius:0;background:#e6c46f;color:transparent;cursor:ew-resize;touch-action:none}
 .anthem-trim-handle-end{z-index:3}
 .anthem-trim-handle:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.anthem-trim-label{display:flex;justify-content:space-between;gap:4px;margin-top:7px;color:#9eafbf;font-size:11px}
-.anthem-library-play{margin:9px auto 0;cursor:pointer}
+.anthem-trim-label{position:relative;height:14px;margin-top:6px;color:#9eafbf;font-size:10px}
+.anthem-trim-label span{position:absolute;top:0;line-height:14px;white-space:nowrap}
+.pro-panel-card .anthem-trim-help{margin:4px 0 0;color:#9eafbf;font-size:9px;line-height:1.25;text-align:center}
+.anthem-library-play{margin:6px auto 0;cursor:pointer}
 .anthem-library{min-width:0}
-.anthem-library-row{display:flex;gap:14px;overflow-x:auto;padding:4px 1px 14px;scroll-snap-type:x mandatory}
-.anthem-library-empty{color:#aab8c5;font-size:13px}
-.anthem-library-card{flex:0 0 174px;overflow:hidden;border:1px solid rgba(150,178,204,.2);background:rgba(4,12,21,.66);scroll-snap-align:start}
+.anthem-library-row{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;padding:4px 1px 8px;scroll-snap-type:x mandatory}
+.anthem-library-card{flex:0 0 min(100%,100px);max-width:100px;overflow:hidden;border:1px solid rgba(150,178,204,.2);background:rgba(4,12,21,.66);scroll-snap-align:start}
+.anthem-add-card{display:grid;box-sizing:border-box;width:100%;height:187px;min-height:187px;place-items:center;padding:8px;border:1px solid rgba(216,177,93,.5);color:#e3c47c;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center;cursor:pointer}
+.anthem-add-card:hover,.anthem-add-card:focus-visible{border-color:#e3c47c;background:rgba(216,177,93,.12)}
+.anthem-library-card.is-active{background:#d8b15d}
+.anthem-library-card.is-active .anthem-library-copy{background:#d8b15d}
+.anthem-library-card.is-active .anthem-library-copy h3{color:#07111d}
+.anthem-library-card.is-active .anthem-library-copy p{color:#29333b}
+.anthem-library-card.is-active .anthem-library-play{border-color:#07111d;background:#07111d;color:#d8b15d;opacity:1}
 .anthem-library-art{display:grid;place-items:center;aspect-ratio:1/1;background:radial-gradient(circle,rgba(216,177,93,.14),transparent 62%),#07111d;color:#d8b15d}
+.anthem-library-art-demo{border:1px solid rgba(216,177,93,.5);border-radius:0;background:linear-gradient(145deg,#23352f,#0b171d 72%);color:#e3c47c}
+.anthem-library-art-demo::after{content:"MHL PRO";font-size:12px;font-weight:700;letter-spacing:.06em}
+.anthem-library-cover{box-sizing:border-box;width:100%;padding:0;border:1px solid transparent;color:inherit;cursor:pointer}
+.anthem-library-cover[aria-pressed="true"]{border:2px solid #d8b15d}
+.anthem-library-cover:focus-visible{outline:2px solid #d8b15d;outline-offset:-3px}
+.anthem-library-cover:disabled{opacity:1;cursor:default}
+.anthem-library h2{min-height:2.3em;margin:0 0 6px;font-size:13px;line-height:1.15}
 .anthem-library-art img{width:100%;height:100%;object-fit:cover}
-.anthem-library-play{margin:9px auto 0;cursor:pointer}
+.anthem-library-play{width:28px;min-width:28px;height:28px;min-height:28px;margin:4px auto 0;cursor:pointer}
+.anthem-library-play svg{width:14px;height:14px}
 .anthem-library-play[disabled]{opacity:.5;cursor:default}
-.anthem-library-copy{padding:11px}
-.anthem-library-copy h3{overflow:hidden;margin:0 0 4px;color:#f3efe6;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
-.anthem-library-copy p{overflow:hidden;margin:0 0 10px;color:#9eafbf;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.anthem-library-copy{padding:6px}
+.anthem-library-copy h3{overflow:hidden;margin:0 0 4px;color:#f3efe6;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.anthem-library-copy p{overflow:hidden;margin:0 0 6px;color:#9eafbf;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.anthem-editor-flash{animation:anthem-editor-flash .3s ease-in-out 3}
+@keyframes anthem-editor-flash{0%,100%{border-color:rgba(216,177,93,.38);outline:0 solid transparent}50%{border-color:#f0d07a;outline:2px solid #d8b15d}}
 .anthem-library-copy audio{width:100%;height:32px}
 .anthem-card-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-.anthem-card-actions button{flex:1;min-height:32px;padding:5px;border:1px solid rgba(216,177,93,.55);border-radius:2px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-size:10px;font-weight:800;cursor:pointer}
+.anthem-card-actions button{flex:1;min-height:32px;padding:5px;border:1px solid rgba(216,177,93,.55);border-radius:0;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-size:10px;font-weight:800;cursor:pointer}
 .anthem-card-actions button[disabled]{opacity:.5;cursor:default}
 .pro-panel-note{margin-top:8px;font-size:13px!important}
 .pro-panel-status{min-height:1.5em;margin:0 0 14px;color:#d8b15d;font-size:13px}
@@ -93,7 +120,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .pro-panel-status[hidden],[hidden]{display:none!important}
 @media(max-width:600px){.pro-panel-shell{width:calc(100% - 24px);padding-top:14px}}
 @media(max-width:760px){.anthem-card-layout{grid-template-columns:1fr;align-items:start}.anthem-card-intro{display:block}.anthem-library-stack{margin-top:24px}.anthem-card-intro p{max-width:65ch}.anthem-transport{margin:16px 0 20px}}
-@media(max-width:600px){.anthem-transport .anthem-play{flex-basis:72px;width:72px;min-width:72px;height:72px;min-height:72px}.anthem-transport .anthem-play svg{width:64px;height:64px}}
+@media(max-width:600px){.anthem-editor{width:min(100%,380px);justify-self:center}.pro-panel-form{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:12px}.anthem-editor-name,.anthem-editor-art,.anthem-editor-media,.anthem-file-picker,.anthem-publish-controls{grid-column:1;grid-row:auto}.anthem-editor-name{order:1}.anthem-editor-art{order:2}.anthem-editor-art .anthem-artwork{width:min(100%,280px)}.anthem-editor-media{order:3}.anthem-file-picker{order:4}.anthem-publish-controls{order:5}.anthem-trim-track{height:26px}}
 </style>
 </head>
 <body class="mhl-pro-panel-page">
@@ -103,16 +130,16 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     <section class="pro-panel-hero">
       <p class="pro-panel-eyebrow">The official supporters programme</p>
       <h1>MHL <span>PRO</span> PANEL</h1>
-      <p>Manage your player anthem and enjoy your MHL Pro benefits.</p>
+      <p>Manage your MHL Pro benefits</p>
     </section>
     <p class="pro-panel-preview-note" id="sandboxPreviewNote" hidden>Sandbox feature preview: Explore anthem controls here; use Sandbox controls to test MHL Pro group management. Sandbox changes never affect live players.</p>
     <p class="pro-panel-status" id="panelStatus" role="status" aria-live="polite"></p>
     <section class="pro-panel-content" id="panelContent" hidden>
       <section class="pro-panel-card" id="anthemCard" hidden aria-labelledby="anthemHeading">
-        <div class="anthem-card-layout">
+        <div class="anthem-card-layout" id="anthemCardLayout">
           <div class="anthem-card-intro">
             <h2 id="anthemHeading">Player anthem</h2>
-            <p>Upload an MP4 file up to 20MB. Only 15 seconds of the song will be played. Choose to make your entry public or private. You can replace or remove your anthem at any time.</p>
+            <p>Click a published anthem to equip it. MHL Pro members can use published anthems; Deluxe members can add one personal anthem, Elite members can add up to 10, and players with at least €15 in linked lifetime donations can add one.</p>
             <div class="anthem-library-stack">
               <section class="anthem-library" id="publishedCard" hidden>
                 <h2>MHL Pro Published Anthems</h2>
@@ -124,34 +151,36 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
               </section>
             </div>
           </div>
-          <div class="anthem-editor">
+          <div class="anthem-editor" id="anthemEditor">
             <div class="anthem-editor-main">
               <div class="pro-panel-form">
-                <div>
+                <div class="anthem-editor-name">
                   <label for="anthemName">Anthem display name</label>
                   <input id="anthemName" type="text" maxlength="80" placeholder="Name this anthem">
                 </div>
                 <div class="anthem-editor-art">
-                  <label class="anthem-artwork" for="anthemArtwork" aria-label="Upload preview image">
+                  <label class="anthem-artwork" for="anthemArtwork" aria-label="Upload or replace anthem cover">
                     <img id="anthemArtworkPreview" alt="" hidden>
-                    <span class="anthem-artwork-button" id="anthemArtworkPrompt">Upload preview image</span>
+                    <span class="anthem-artwork-button" id="anthemArtworkPrompt">Add anthem cover</span>
                     <input id="anthemArtwork" type="file" accept="image/png,image/jpeg,image/webp">
                   </label>
                 </div>
-                <div role="group" aria-label="Choose a clip segment up to 15 seconds">
+                <div class="anthem-editor-media" role="group" aria-label="Choose the section of audio used for your anthem, up to 15 seconds">
                   <div class="anthem-media-row">
                     <video id="anthemVideo" playsinline preload="auto" hidden></video>
-                    <div class="anthem-transport">
-                      <button id="anthemPlay" class="anthem-play" type="button" aria-label="Play anthem preview"></button>
-                    </div>
                     <div class="anthem-timeline">
                       <div class="anthem-trim-track" id="anthemTrimTrack">
                         <svg class="anthem-waveform" viewBox="0 0 512 44" preserveAspectRatio="none" aria-hidden="true"><path id="anthemWaveformPath"></path></svg>
                         <div class="anthem-trim-window" id="anthemTrimWindow"></div>
+                          <div class="anthem-playhead" id="anthemPlayhead" aria-hidden="true" hidden></div>
                         <button class="anthem-trim-handle anthem-trim-handle-start" id="anthemTrimStart" type="button" role="slider" tabindex="0" aria-label="Clip segment start" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00" disabled></button>
                         <button class="anthem-trim-handle anthem-trim-handle-end" id="anthemTrimEnd" type="button" role="slider" tabindex="0" aria-label="Clip segment end" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00" disabled></button>
                       </div>
-                      <div class="anthem-trim-label"><span id="anthemTrimFrom">Start 0:00</span><span id="anthemTrimTo">End 0:00</span><span id="anthemDuration">Clip 0:00</span></div>
+                      <div class="anthem-trim-label" id="anthemTrimLabels" aria-label="Clip start and selected length" hidden><span id="anthemTrimFrom">0:00</span><span id="anthemTrimTo">+15s</span></div>
+                      <p class="anthem-trim-help">Only the highlighted section is used for your anthem.</p>
+                    </div>
+                    <div class="anthem-transport">
+                      <button id="anthemPlay" class="anthem-play" type="button" aria-label="Play anthem preview"></button>
                     </div>
                   </div>
                 </div>
@@ -191,9 +220,12 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   const video = $('anthemVideo');
   const trimStartHandle = $('anthemTrimStart');
   const trimEndHandle = $('anthemTrimEnd');
+  const playhead = $('anthemPlayhead');
   const waveformPath = $('anthemWaveformPath');
   let objectUrl = '';
   let waveformRequest = 0;
+  let artworkPreviewRequest = 0;
+  let playheadFrame = 0;
   let duration = 0;
   let trimStart = 0;
   let trimEnd = 0;
@@ -218,6 +250,25 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     status.textContent = message;
     status.classList.toggle('error', error);
   };
+  const updatePlayhead = () => {
+    if (!duration) {
+      playhead.hidden = true;
+      playhead.style.left = '0%';
+      return;
+    }
+    const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : trimStart;
+    const boundedTime = Math.max(trimStart, Math.min(currentTime, trimEnd));
+    playhead.style.left = `${boundedTime / duration * 100}%`;
+    playhead.hidden = false;
+  };
+  const positionTrimLabel = (element, percentage) => {
+    const row = $('anthemTrimLabels');
+    const rowWidth = row.clientWidth;
+    if (!rowWidth) return;
+    const labelWidth = element.offsetWidth;
+    const left = percentage / 100 * rowWidth - labelWidth / 2;
+    element.style.left = `${Math.max(0, Math.min(rowWidth - labelWidth, left))}px`;
+  };
   const request = async (url, options = {}) => {
     const response = await fetch(url, { cache: 'no-store', ...options });
     const result = response.headers.get('content-type')?.includes('application/json')
@@ -239,28 +290,43 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     }
     $('anthemCard').hidden = !data.anthemEligible;
     $('publishedCard').hidden = !data.canAccess;
-    $('myAnthemsCard').hidden = !data.canAccess;
-    renderLibrary('publishedAnthems', data.publishedAnthems || [], false);
-    renderLibrary('myAnthems', data.myAnthems || [], true);
+    const myAnthems = data.myAnthems || [];
+    const canUploadAnthems = data.canUploadAnthems === true;
+    $('myAnthemsCard').hidden = !data.canAccess || (!canUploadAnthems && !myAnthems.length);
+    $('anthemEditor').hidden = !canUploadAnthems;
+    $('anthemCardLayout').classList.toggle('anthem-published-only', !canUploadAnthems);
+    $('publishAnthem').textContent = data.canReplaceAnthem ? 'Replace Anthem' : 'Publish';
+    renderLibrary('publishedAnthems', data.publishedAnthems || [], false, data.anthemEligible);
+    renderLibrary('myAnthems', myAnthems, true, data.anthemEligible, canUploadAnthems, data.canReplaceAnthem);
     if (data.player && data.anthemEligible && data.player.donationTotal >= 1500 &&
         !data.player.groups.includes('MHL Pro Deluxe') && !data.player.groups.includes('MHL Pro Elite'))
       showStatus(`Linked lifetime donations: €${(data.player.donationTotal / 100).toFixed(2)}.`);
   };
-  const renderLibrary = (id, items, owner) => {
+  const renderLibrary = (id, items, owner, canEquip, canUpload = false, canReplace = false) => {
     const row = $(id);
     row.replaceChildren();
     if (!items.length) {
-      const empty = document.createElement('p');
-      empty.className = 'anthem-library-empty';
-      empty.textContent = owner ? 'You have not added an anthem yet.' : 'No public anthems have been shared yet.';
-      row.append(empty);
+      if (owner) {
+        if (canUpload) renderAddAnthemCard(row, canReplace);
+      } else {
+        renderDemoAnthem(row);
+      }
       return;
     }
     for (const anthem of items) {
       const card = document.createElement('article');
-      card.className = 'anthem-library-card';
-      const art = document.createElement('div');
-      art.className = 'anthem-library-art';
+      card.className = `anthem-library-card${anthem.active ? ' is-active' : ''}`;
+      const art = document.createElement(canEquip ? 'button' : 'div');
+      art.className = canEquip ? 'anthem-library-art anthem-library-cover' : 'anthem-library-art';
+      if (canEquip) {
+        art.type = 'button';
+        art.setAttribute('aria-label', anthem.active
+          ? `${anthem.displayName} is the equipped anthem`
+          : `Equip ${anthem.displayName}`);
+        art.setAttribute('aria-pressed', String(anthem.active));
+        art.disabled = anthem.active;
+        art.addEventListener('click', () => anthemAction(anthem.id, '/active', 'POST'));
+      }
       if (anthem.previewUrl) {
         const image = document.createElement('img');
         image.src = anthem.previewUrl;
@@ -322,11 +388,6 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       if (owner) {
         const actions = document.createElement('div');
         actions.className = 'anthem-card-actions';
-        const active = document.createElement('button');
-        active.type = 'button';
-        active.textContent = anthem.active ? 'Active anthem' : 'Set active';
-        active.disabled = anthem.active;
-        active.addEventListener('click', () => anthemAction(anthem.id, '/active', 'POST'));
         const visibility = document.createElement('button');
         visibility.type = 'button';
         visibility.className = 'line';
@@ -337,12 +398,55 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
         remove.className = 'line';
         remove.textContent = 'Remove';
         remove.addEventListener('click', () => deleteAnthem(anthem));
-        actions.append(active, visibility, remove);
+        actions.append(visibility, remove);
         copy.append(actions);
       }
       card.append(art, play, audio, copy);
       row.append(card);
     }
+    if (owner && canUpload) renderAddAnthemCard(row, canReplace);
+  };
+  const renderAddAnthemCard = (row, canReplace) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'anthem-library-card anthem-add-card';
+    card.textContent = canReplace ? 'Replace Player Anthem' : 'Add Player Anthem';
+    card.setAttribute('aria-label', `${canReplace ? 'Replace' : 'Add'} player anthem and open the editor`);
+    card.addEventListener('click', () => {
+      const editor = $('anthemEditor');
+      editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      editor.classList.remove('anthem-editor-flash');
+      window.requestAnimationFrame(() => {
+        editor.addEventListener('animationend', () => {
+          editor.classList.remove('anthem-editor-flash');
+        }, { once: true });
+        editor.classList.add('anthem-editor-flash');
+      });
+      $('anthemName').focus({ preventScroll: true });
+    });
+    row.append(card);
+  };
+  const renderDemoAnthem = row => {
+    const card = document.createElement('article');
+    card.className = 'anthem-library-card anthem-demo-card';
+    const art = document.createElement('div');
+    art.className = 'anthem-library-art anthem-library-art-demo';
+    art.setAttribute('aria-hidden', 'true');
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'anthem-library-play anthem-play';
+    play.disabled = true;
+    play.innerHTML = playIconMarkup(false);
+    play.setAttribute('aria-label', 'No audio available for sample anthem');
+    const copy = document.createElement('div');
+    copy.className = 'anthem-library-copy';
+    const title = document.createElement('h3');
+    title.textContent = 'Sample Public Anthem';
+    const author = document.createElement('p');
+    author.textContent = 'By Example Player';
+    copy.append(title, author);
+    card.append(art, play, copy);
+    row.append(card);
   };
   const load = async () => {
     const data = await request('/api/mhl-pro/panel');
@@ -371,9 +475,13 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     $('anthemTrimWindow').style.width = `${Math.max(0, right - left)}%`;
     trimStartHandle.style.left = `${left}%`;
     trimEndHandle.style.left = `${right}%`;
-    $('anthemTrimFrom').textContent = `Start ${formatTime(trimStart)}`;
-    $('anthemTrimTo').textContent = `End ${formatTime(trimEnd)}`;
-    $('anthemDuration').textContent = `Clip ${formatTime(clipDuration)}`;
+    $('anthemTrimFrom').textContent = formatTime(trimStart);
+    const selectedLength = Math.round(Math.max(0, trimEnd - trimStart) * 100) / 100;
+    $('anthemTrimTo').textContent = `+${selectedLength}s`;
+    $('anthemTrimLabels').hidden = clipDuration === 0;
+    positionTrimLabel($('anthemTrimFrom'), left);
+    positionTrimLabel($('anthemTrimTo'), right);
+    updatePlayhead();
   };
   const createWaveformPath = audioBuffer => {
     const bins = 512;
@@ -424,6 +532,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     if (!video.paused && (video.currentTime < trimStart || video.currentTime >= trimEnd)) {
       video.pause();
       video.currentTime = trimStart;
+      updatePlayhead();
     }
   };
   const bindTrimHandle = (element, handle) => {
@@ -481,6 +590,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       if (!video.paused && (video.currentTime < trimStart || video.currentTime >= trimEnd)) {
         video.pause();
         video.currentTime = trimStart;
+        updatePlayhead();
       }
     };
     const stopMoving = pointerEvent => {
@@ -501,6 +611,7 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       return;
     }
     video.currentTime = trimStart;
+    updatePlayhead();
     try {
       await video.play();
     } catch (error) {
@@ -514,13 +625,27 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     updateTrimDisplay();
   });
   video.addEventListener('timeupdate', () => {
+    updatePlayhead();
     if (video.currentTime >= trimEnd) {
       video.pause();
       video.currentTime = trimStart;
+      updatePlayhead();
     }
   });
-  video.addEventListener('play', () => setPreviewPlayState(true));
-  video.addEventListener('pause', () => setPreviewPlayState(false));
+  const animatePlayhead = () => {
+    updatePlayhead();
+    if (!video.paused) playheadFrame = window.requestAnimationFrame(animatePlayhead);
+  };
+  video.addEventListener('play', () => {
+    setPreviewPlayState(true);
+    if (!playheadFrame) playheadFrame = window.requestAnimationFrame(animatePlayhead);
+  });
+  video.addEventListener('pause', () => {
+    setPreviewPlayState(false);
+    if (playheadFrame) window.cancelAnimationFrame(playheadFrame);
+    playheadFrame = 0;
+    updatePlayhead();
+  });
   setPreviewPlayState(false);
   bindTrimHandle(trimStartHandle, 'start');
   bindTrimHandle(trimEndHandle, 'end');
@@ -546,11 +671,38 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   $('anthemArtwork').addEventListener('change', () => {
     const file = $('anthemArtwork').files[0];
     const image = $('anthemArtworkPreview');
+    const requestId = ++artworkPreviewRequest;
     if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
-    image.dataset.objectUrl = file ? URL.createObjectURL(file) : '';
-    image.src = image.dataset.objectUrl;
-    image.hidden = !file;
-    $('anthemArtworkPrompt').hidden = !!file;
+    image.onload = null;
+    image.onerror = null;
+    image.hidden = true;
+    $('anthemArtworkPrompt').hidden = false;
+    if (!file) {
+      image.dataset.objectUrl = '';
+      image.removeAttribute('src');
+      return;
+    }
+    try {
+      image.dataset.objectUrl = URL.createObjectURL(file);
+      image.onload = () => {
+        if (requestId === artworkPreviewRequest) image.hidden = false;
+      };
+      image.onerror = () => {
+        if (requestId !== artworkPreviewRequest) return;
+        image.hidden = true;
+        $('anthemArtworkPrompt').hidden = false;
+        URL.revokeObjectURL(image.dataset.objectUrl);
+        image.dataset.objectUrl = '';
+        image.removeAttribute('src');
+        showStatus('The selected preview image could not be displayed. Choose a valid image file.', true);
+      };
+      image.src = image.dataset.objectUrl;
+      $('anthemArtworkPrompt').hidden = true;
+    } catch (error) {
+      image.dataset.objectUrl = '';
+      image.removeAttribute('src');
+      showStatus(`Could not preview the selected image: ${error.message}`, true);
+    }
   });
   $('anthemFile').parentElement.addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -595,11 +747,15 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       video.hidden = true;
       waveformRequest += 1;
       waveformPath.setAttribute('d', '');
-      const artworkObjectUrl = $('anthemArtworkPreview').dataset.objectUrl;
+      artworkPreviewRequest += 1;
+      const artworkImage = $('anthemArtworkPreview');
+      artworkImage.onload = null;
+      artworkImage.onerror = null;
+      const artworkObjectUrl = artworkImage.dataset.objectUrl;
       if (artworkObjectUrl) URL.revokeObjectURL(artworkObjectUrl);
-      $('anthemArtworkPreview').dataset.objectUrl = '';
-      $('anthemArtworkPreview').removeAttribute('src');
-      $('anthemArtworkPreview').hidden = true;
+      artworkImage.dataset.objectUrl = '';
+      artworkImage.removeAttribute('src');
+      artworkImage.hidden = true;
       $('anthemArtworkPrompt').hidden = false;
       updateTrimDisplay();
       await load();
@@ -639,7 +795,8 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   });
   window.addEventListener('beforeunload', () => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    const artworkUrl = $('anthemArtworkPreview').dataset.objectUrl;
+    const artworkImage = $('anthemArtworkPreview');
+    const artworkUrl = artworkImage.dataset.objectUrl;
     if (artworkUrl) URL.revokeObjectURL(artworkUrl);
   });
 })();

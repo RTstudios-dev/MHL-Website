@@ -45,6 +45,7 @@ const MAX_STATS_IMPORT_BYTES = 20_000_000;
 const MAX_TRACKED_STAT_GAMES = 20;
 const MAX_BANNER_NOTIFICATIONS = 100;
 const MAX_OBSERVED_BANNER_UNLOCKS = 5000;
+const DRAFT_PICK_DURATION_MS = 5 * 60 * 1000;
 const DEFAULT_STATS_POINT_REQUIREMENTS = { goals: 1, assists: 1, saves: 2 };
 const MHL_PRO_ADMIN_STEAM_ID = '76561198980566127';
 const MHL_PRO_ADMIN_SESSION_MS = 15 * 60 * 1000;
@@ -99,10 +100,19 @@ const readPlayerAnthemAsset = file => {
   return fs.existsSync(filePath) ? fs.readFileSync(filePath) : null;
 };
 const uploadExists = urlPath => !!sandboxUpload(urlPath) || fs.existsSync(uploadFile(urlPath));
+const writeFileAtomically = (filePath, content) => {
+  const tempPath = `${filePath}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, content, { flag: 'wx' });
+    fs.renameSync(tempPath, filePath);
+  } finally {
+    if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+  }
+};
 const storeUpload = (name, buffer) => {
   const sandbox = currentSandbox();
   if (!sandbox) {
-    fs.writeFileSync(path.join(UPLOAD_DIR, name), buffer);
+    writeFileAtomically(path.join(UPLOAD_DIR, name), buffer);
     return;
   }
   const totalBytes = [...sandbox.uploads.values()].reduce((sum, item) => sum + item.length, 0);
@@ -469,7 +479,8 @@ const CSP = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "connect-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'none'",
@@ -484,6 +495,7 @@ const SANDBOX_RUNTIME = String.raw`(() => {
   if (!token) return;
   const addContext = value => {
     const url = new URL(value, location.href);
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return value;
     if (url.origin !== location.origin) return value;
     url.searchParams.set('sandbox', token);
     if (actor) url.searchParams.set('actor', actor);
@@ -1359,6 +1371,8 @@ const normalizeMhlPro = raw => {
     })
     .filter(anthem => anthem.steamId && anthem.file)
     .slice(-5000);
+  const rawPlayerAnthemSelections = Array.isArray(source.playerAnthemSelections)
+    ? source.playerAnthemSelections.slice(-5000) : [];
   const activeBySteamId = new Map();
   for (const anthem of playerAnthems) {
     if (anthem.active) activeBySteamId.set(anthem.steamId, anthem);
@@ -1369,10 +1383,29 @@ const normalizeMhlPro = raw => {
     items.push(anthem);
     anthemsBySteamId.set(anthem.steamId, items);
   }
-  for (const [steamId, anthems] of anthemsBySteamId) {
-    const active = activeBySteamId.get(steamId) || anthems[anthems.length - 1];
-    for (const anthem of anthems) anthem.active = anthem === active;
+  const anthemsById = new Map(playerAnthems.map(anthem => [anthem.id, anthem]));
+  const selectedBySteamId = new Map();
+  for (const selection of rawPlayerAnthemSelections) {
+    const item = selection && typeof selection === 'object' ? selection : {};
+    const steamId = /^\d{17}$/.test(String(item.steamId || '')) ? String(item.steamId) : '';
+    const anthemId = PLAYER_ANTHEM_ID_RE.test(String(item.anthemId || ''))
+      ? String(item.anthemId) : '';
+    const anthem = anthemsById.get(anthemId);
+    if (steamId && anthem && (anthem.steamId === steamId || anthem.visibility === 'public'))
+      selectedBySteamId.set(steamId, anthemId);
   }
+  for (const [steamId, anthems] of anthemsBySteamId) {
+    if (!selectedBySteamId.has(steamId)) {
+      const active = activeBySteamId.get(steamId) || anthems[anthems.length - 1];
+      selectedBySteamId.set(steamId, active.id);
+    }
+    for (const anthem of anthems)
+      anthem.active = selectedBySteamId.get(steamId) === anthem.id;
+  }
+  const playerAnthemSelections = [...selectedBySteamId].map(([steamId, anthemId]) => ({
+    steamId,
+    anthemId,
+  }));
   return {
     donationPerks: normalizePerks(source.donationPerks),
     tiers,
@@ -1383,6 +1416,7 @@ const normalizeMhlPro = raw => {
     processedEventIds,
     groupOverrides,
     playerAnthems,
+    playerAnthemSelections,
   };
 };
 const DONATIONS_STAT_ENABLED = false;
@@ -1686,6 +1720,17 @@ const currentDraftTurn = (data, draft) => {
     if (team && team.captainSignupId && draftBudget(data, draft, team.id) >= cheapest) return { team, index };
   }
   return null;
+};
+const advanceExpiredDraftTurn = (data, draft, now = Date.now()) => {
+  if (!draft.active || !draft.turnStartedAt ||
+      now - draft.turnStartedAt < DRAFT_PICK_DURATION_MS) return false;
+  const turn = currentDraftTurn(data, draft);
+  if (!turn) return false;
+  draft.nextIndex = (turn.index + 1) % draft.order.length;
+  draft.turnStartedAt = now;
+  data.draft = draft;
+  writeData(data);
+  return true;
 };
 const signupForPlayer = (data, player) => {
   const profileKey = steamKey(player.profileUrl);
@@ -2264,11 +2309,35 @@ const isInPlayerGroup = (data, signup, groupId) => {
   const linkedPlayer = (data.players || []).find(player => player.signupId === signup.id);
   return !!linkedPlayer && group.playerIds.includes(linkedPlayer.id);
 };
-const isPlayerAnthemEligible = (data, signup, req) => !!signup && (
+const canUsePlayerAnthems = (data, signup, req) => !!signup && (
   isSandboxPreviewPlayer(req, signup) ||
+  isInPlayerGroup(data, signup, 'mhl-pro') ||
   isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
   isInPlayerGroup(data, signup, 'mhl-pro-elite') ||
   lifetimeDonationsCentsForSignup(data, signup) >= MHL_PRO_ANTHEM_DONATION_MINIMUM);
+const playerAnthemUploadLimitFor = (data, signup, req) => {
+  if (!signup) return 0;
+  if (isSandboxPreviewPlayer(req, signup) || isInPlayerGroup(data, signup, 'mhl-pro-elite'))
+    return 10;
+  if (isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ||
+      lifetimeDonationsCentsForSignup(data, signup) >= MHL_PRO_ANTHEM_DONATION_MINIMUM)
+    return 1;
+  return 0;
+};
+const selectedPlayerAnthemFor = (data, steamId) => {
+  const selection = data.mhlPro.playerAnthemSelections.find(item => item.steamId === steamId);
+  return selection
+    ? data.mhlPro.playerAnthems.find(anthem => anthem.id === selection.anthemId) || null
+    : data.mhlPro.playerAnthems.find(anthem => anthem.steamId === steamId && anthem.active) || null;
+};
+const setPlayerAnthemSelection = (data, steamId, anthemId) => {
+  const existing = data.mhlPro.playerAnthemSelections.find(item => item.steamId === steamId);
+  if (existing) existing.anthemId = anthemId;
+  else data.mhlPro.playerAnthemSelections.push({ steamId, anthemId });
+  data.mhlPro.playerAnthems.forEach(anthem => {
+    if (anthem.steamId === steamId) anthem.active = anthem.id === anthemId;
+  });
+};
 const matchesPlayerGroupRequirements = (data, signup, item) => {
   const groupIds = Array.isArray(item.playerGroupIds) ? item.playerGroupIds : [];
   return !groupIds.length || groupIds.some(groupId => isInPlayerGroup(data, signup, groupId));
@@ -3206,8 +3275,7 @@ const writeData = d => {
     sandbox.data = cloneSandboxData(d);
     return;
   }
-  fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(d, null, 2));
-  fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+  writeFileAtomically(DATA_FILE, JSON.stringify(d, null, 2));
 };
 const readData = () => {
   const sandbox = currentSandbox();
@@ -4940,10 +5008,13 @@ const handleRequest = async (req, res) => {
       const steamId = signup ? signupSteamId(signup) : '';
       const donationTotal = signup
         ? lifetimeDonationsCentsForSignup(data, signup) : 0;
-      const anthemEligible = isPlayerAnthemEligible(data, signup, req);
+      const anthemEligible = canUsePlayerAnthems(data, signup, req);
       const playerAnthems = steamId ? data.mhlPro.playerAnthems
         .filter(item => item.steamId === steamId) : [];
-      const activeAnthem = playerAnthems.find(item => item.active) || null;
+      const activeAnthem = steamId ? selectedPlayerAnthemFor(data, steamId) : null;
+      const anthemUploadLimit = playerAnthemUploadLimitFor(data, signup, req);
+      const canReplaceAnthem = anthemUploadLimit === 1 && playerAnthems.length === 1;
+      const canUploadAnthems = playerAnthems.length < anthemUploadLimit || canReplaceAnthem;
       const anthemView = (anthem, owner) => {
         const authorSignup = data.signups.find(item =>
           item.id === anthem.signupId || signupSteamId(item) === anthem.steamId);
@@ -4954,15 +5025,12 @@ const handleRequest = async (req, res) => {
           trimStart: anthem.trimStart,
           trimEnd: anthem.trimEnd,
           visibility: anthem.visibility,
-          active: anthem.active,
+          active: !!activeAnthem && anthem.id === activeAnthem.id,
           updatedAt: anthem.updatedAt,
           mediaUrl: `/api/mhl-pro/anthems/${anthem.id}/media`,
           previewUrl: anthem.previewFile ? `/api/mhl-pro/anthems/${anthem.id}/cover` : '',
         };
-        if (!owner) {
-          delete view.visibility;
-          delete view.active;
-        }
+        if (!owner) delete view.visibility;
         return view;
       };
       const response = {
@@ -4976,6 +5044,9 @@ const handleRequest = async (req, res) => {
           donationTotal,
         } : null,
         anthemEligible,
+        anthemUploadLimit,
+        canUploadAnthems,
+        canReplaceAnthem,
         anthem: activeAnthem ? {
           url: anthemEligible
             ? `/api/mod/player-anthem/asset/${activeAnthem.id}` : '',
@@ -5018,8 +5089,18 @@ const handleRequest = async (req, res) => {
       const steamId = signup && signupSteamId(signup);
       if (!signup || !steamId)
         return send(res, 403, { error: 'Link your Steam account to a player signup before managing an anthem.' });
-      if (!isPlayerAnthemEligible(data, signup, req))
-        return send(res, 403, { error: 'Player anthems are available to MHL Pro Deluxe, Elite, and players with at least €15 in linked lifetime donations.' });
+      if (!canUsePlayerAnthems(data, signup, req))
+        return send(res, 403, { error: 'MHL Pro members can use published player anthems.' });
+      const initialPlayerAnthems = data.mhlPro.playerAnthems
+        .filter(anthem => anthem.steamId === steamId);
+      const initialUploadLimit = playerAnthemUploadLimitFor(data, signup, req);
+      if (!initialUploadLimit)
+        return send(res, 403, { error: 'Personal anthem uploads are available to MHL Pro Deluxe, Elite, and players with at least €15 in linked lifetime donations.' });
+      if (initialPlayerAnthems.length >= initialUploadLimit &&
+          !(initialUploadLimit === 1 && initialPlayerAnthems.length === 1))
+        return send(res, 409, {
+          error: `Your membership allows up to ${initialUploadLimit} personal anthem${initialUploadLimit === 1 ? '' : 's'}. Remove one before adding another.`,
+        });
 
       const contentType = String(req.headers['content-type'] || '').toLowerCase();
       if (!contentType.startsWith('multipart/form-data;'))
@@ -5056,7 +5137,27 @@ const handleRequest = async (req, res) => {
           !['png', 'jpg', 'webp'].includes(previewExt) ||
           preview.contentType !== IMG_TYPES[previewExt]))
         return send(res, 400, { error: 'Artwork must be a PNG, JPG, or WEBP image up to 2 MB.' });
-      const id = crypto.randomBytes(8).toString('hex');
+      const currentData = readData();
+      const currentSignup = signupForPlayer(currentData, player);
+      if (!currentSignup || signupSteamId(currentSignup) !== steamId)
+        return send(res, 403, { error: 'Link your Steam account to a player signup before managing an anthem.' });
+      if (!canUsePlayerAnthems(currentData, currentSignup, req))
+        return send(res, 403, { error: 'MHL Pro members can use published player anthems.' });
+      const currentPlayerAnthems = currentData.mhlPro.playerAnthems
+        .filter(anthem => anthem.steamId === steamId);
+      const uploadLimit = playerAnthemUploadLimitFor(currentData, currentSignup, req);
+      if (!uploadLimit)
+        return send(res, 403, { error: 'Personal anthem uploads are available to MHL Pro Deluxe, Elite, and players with at least €15 in linked lifetime donations.' });
+      if (currentPlayerAnthems.length >= uploadLimit &&
+          !(uploadLimit === 1 && currentPlayerAnthems.length === 1))
+        return send(res, 409, {
+          error: `Your membership allows up to ${uploadLimit} personal anthem${uploadLimit === 1 ? '' : 's'}. Remove one before adding another.`,
+        });
+      const replacedAnthem = uploadLimit === 1 && currentPlayerAnthems.length === 1
+        ? currentPlayerAnthems[0] : null;
+      const replacedFile = replacedAnthem && replacedAnthem.file;
+      const replacedPreviewFile = replacedAnthem && replacedAnthem.previewFile;
+      const id = replacedAnthem ? replacedAnthem.id : crypto.randomBytes(8).toString('hex');
       const file = crypto.randomBytes(8).toString('hex') + '.mp4';
       const previewFile = preview ? crypto.randomBytes(8).toString('hex') + '.' + previewExt : '';
       const storedFiles = [];
@@ -5072,13 +5173,10 @@ const handleRequest = async (req, res) => {
         return send(res, error.statusCode || 500, { error: error.message });
       }
       const updatedAt = new Date().toISOString();
-      data.mhlPro.playerAnthems.forEach(anthem => {
-        if (anthem.steamId === steamId) anthem.active = false;
-      });
-      data.mhlPro.playerAnthems.push({
+      const replacement = {
         id,
         steamId,
-        signupId: signup.id,
+        signupId: currentSignup.id,
         file,
         previewFile,
         displayName,
@@ -5086,16 +5184,25 @@ const handleRequest = async (req, res) => {
         trimStart,
         trimEnd,
         active: true,
-        createdAt: updatedAt,
+        createdAt: replacedAnthem ? replacedAnthem.createdAt : updatedAt,
         updatedAt,
-      });
+      };
+      if (replacedAnthem)
+        Object.assign(replacedAnthem, replacement);
+      else
+        currentData.mhlPro.playerAnthems.push(replacement);
+      setPlayerAnthemSelection(currentData, steamId, id);
       try {
-        writeData(data);
+        writeData(currentData);
       } catch (error) {
         storedFiles.forEach(removePlayerAnthemFile);
         throw error;
       }
-      return send(res, 200, { ok: true, id });
+      if (replacedAnthem) {
+        removePlayerAnthemFile(replacedFile);
+        removePlayerAnthemFile(replacedPreviewFile);
+      }
+      return send(res, 200, { ok: true, id, replaced: !!replacedAnthem });
     }
     const anthemActionMatch = p.match(/^\/api\/mhl-pro\/panel\/anthems\/([a-f0-9]{16})(?:\/(active|visibility))?$/);
     if (anthemActionMatch && ['POST', 'DELETE'].includes(req.method)) {
@@ -5112,27 +5219,41 @@ const handleRequest = async (req, res) => {
       const id = anthemActionMatch[1];
       const action = anthemActionMatch[2] || '';
       const anthem = data.mhlPro.playerAnthems.find(item =>
-        item.id === id && item.steamId === steamId);
+        item.id === id);
       if (!anthem) return send(res, 404, { error: 'Player anthem not found.' });
+      if (action === 'active' && req.method === 'POST') {
+        if (anthem.steamId !== steamId && anthem.visibility !== 'public')
+          return send(res, 404, { error: 'Player anthem not found.' });
+        if (!canUsePlayerAnthems(data, signup, req))
+          return send(res, 403, { error: 'MHL Pro members can use published player anthems.' });
+        setPlayerAnthemSelection(data, steamId, id);
+        writeData(data);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === 'DELETE' && action)
+        return send(res, 404, { error: 'Player anthem action not found.' });
+      if (anthem.steamId !== steamId)
+        return send(res, 404, { error: 'Player anthem not found.' });
       if (req.method === 'DELETE') {
         data.mhlPro.playerAnthems = data.mhlPro.playerAnthems
-          .filter(item => item.id !== id || item.steamId !== steamId);
-        if (anthem.active) {
+          .filter(item => item.id !== id);
+        const affectedSelections = data.mhlPro.playerAnthemSelections
+          .filter(item => item.anthemId === id);
+        data.mhlPro.playerAnthemSelections = data.mhlPro.playerAnthemSelections
+          .filter(item => item.anthemId !== id);
+        for (const selection of affectedSelections) {
+          if (selection.steamId !== steamId) continue;
           const nextActive = data.mhlPro.playerAnthems
             .filter(item => item.steamId === steamId)
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-          if (nextActive) nextActive.active = true;
+          if (nextActive) setPlayerAnthemSelection(data, steamId, nextActive.id);
         }
         writeData(data);
         removePlayerAnthemFile(anthem.file);
         removePlayerAnthemFile(anthem.previewFile);
         return send(res, 200, { ok: true });
       }
-      if (action === 'active') {
-        data.mhlPro.playerAnthems.forEach(item => {
-          if (item.steamId === steamId) item.active = item.id === id;
-        });
-      } else if (action === 'visibility') {
+      if (action === 'visibility') {
         let body;
         try {
           body = JSON.parse(await readBody(req, 5000));
@@ -5142,10 +5263,13 @@ const handleRequest = async (req, res) => {
         if (body.visibility !== 'private' && body.visibility !== 'public')
           return send(res, 400, { error: 'Choose whether your anthem is private or public.' });
         anthem.visibility = body.visibility;
+        if (body.visibility === 'private')
+          data.mhlPro.playerAnthemSelections = data.mhlPro.playerAnthemSelections
+            .filter(item => item.anthemId !== id || item.steamId === steamId);
       } else {
         return send(res, 404, { error: 'Player anthem action not found.' });
       }
-      anthem.updatedAt = new Date().toISOString();
+      if (action === 'visibility') anthem.updatedAt = new Date().toISOString();
       writeData(data);
       return send(res, 200, { ok: true });
     }
@@ -5163,6 +5287,9 @@ const handleRequest = async (req, res) => {
       const removed = data.mhlPro.playerAnthems.filter(item => item.steamId === steamId);
       data.mhlPro.playerAnthems = data.mhlPro.playerAnthems
         .filter(item => item.steamId !== steamId);
+      const removedIds = new Set(removed.map(anthem => anthem.id));
+      data.mhlPro.playerAnthemSelections = data.mhlPro.playerAnthemSelections
+        .filter(item => !removedIds.has(item.anthemId));
       writeData(data);
       removed.forEach(anthem => {
         removePlayerAnthemFile(anthem.file);
@@ -5200,9 +5327,8 @@ const handleRequest = async (req, res) => {
       const data = readData();
       const signup = data.signups.find(item => signupSteamId(item) === steamId);
       if (!signup) return send(res, 404, { error: 'Player anthem not found.' });
-      const eligible = isPlayerAnthemEligible(data, signup, req);
-      const anthem = data.mhlPro.playerAnthems.find(item =>
-        item.steamId === steamId && item.active);
+      const eligible = canUsePlayerAnthems(data, signup, req);
+      const anthem = selectedPlayerAnthemFor(data, steamId);
       if (!eligible || !anthem || !PLAYER_ANTHEM_FILE_RE.test(anthem.file))
         return send(res, 404, { error: 'Player anthem not found.' });
       return send(res, 200, {
@@ -5216,13 +5342,19 @@ const handleRequest = async (req, res) => {
       const anthemKey = modAnthemAssetMatch[1];
       const data = readData();
       const anthem = /^\d{17}$/.test(anthemKey)
-        ? data.mhlPro.playerAnthems.find(item => item.steamId === anthemKey && item.active)
+        ? selectedPlayerAnthemFor(data, anthemKey)
         : data.mhlPro.playerAnthems.find(item => item.id === anthemKey);
-      const signup = anthem && data.signups.find(item =>
-        item.id === anthem.signupId || signupSteamId(item) === anthem.steamId);
-      if (!signup) return send(res, 404, { error: 'Player anthem not found.' });
-      if (!isPlayerAnthemEligible(data, signup, req) ||
-          !anthem || !PLAYER_ANTHEM_FILE_RE.test(anthem.file))
+      const isPlayerLookup = /^\d{17}$/.test(anthemKey);
+      const signup = isPlayerLookup
+        ? data.signups.find(item => signupSteamId(item) === anthemKey)
+        : anthem && data.signups.find(item =>
+          item.id === anthem.signupId || signupSteamId(item) === anthem.steamId);
+      if (!anthem || !PLAYER_ANTHEM_FILE_RE.test(anthem.file))
+        return send(res, 404, { error: 'Player anthem not found.' });
+      if (isPlayerLookup && (!signup || !canUsePlayerAnthems(data, signup, req)))
+        return send(res, 404, { error: 'Player anthem not found.' });
+      if (!isPlayerLookup && anthem.visibility !== 'public' &&
+          (!signup || !canUsePlayerAnthems(data, signup, req)))
         return send(res, 404, { error: 'Player anthem not found.' });
       const buffer = readPlayerAnthemAsset(anthem.file);
       if (!buffer) return send(res, 404, { error: 'Player anthem not found.' });
@@ -5732,6 +5864,7 @@ const handleRequest = async (req, res) => {
         data.draft = draft;
         writeData(data);
       }
+      advanceExpiredDraftTurn(data, draft);
       const player = playerSession(req);
       const signup = player && signupForPlayer(data, player);
       const captainTeam = signup && data.season2Teams.find(team => team.captainSignupId === signup.id);
@@ -5798,6 +5931,12 @@ const handleRequest = async (req, res) => {
       const data = readData();
       const draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
       if (!draft.active) return send(res, 409, { error: 'The draft is not active.' });
+      if (!draft.turnStartedAt) {
+        draft.turnStartedAt = Date.now();
+        data.draft = draft;
+        writeData(data);
+      }
+      advanceExpiredDraftTurn(data, draft);
       const captainSignup = signupForPlayer(data, player);
       const captainTeam = captainSignup && data.season2Teams.find(team => team.captainSignupId === captainSignup.id);
       if (!captainTeam) return send(res, 403, { error: 'This Steam account is not assigned as a team captain.' });
