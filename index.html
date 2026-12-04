@@ -240,6 +240,15 @@
     <h3>${esc(title)}</h3>
     <div class="home-player-stat-grid">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
   </section>`;
+  const valueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const compactValueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
+  const formatValue = raw => {
+    const value = Number(raw) || 0;
+    if (!value) return '—';
+    return value >= 1_000_000
+      ? compactValueFormat.format(value).replace(/([KMBT])$/, (_, suffix) => suffix.toLowerCase())
+      : valueFormat.format(value);
+  };
   const trackedStatItems = (stats, profilePoints = 0) => {
     const count = key => Number(stats && stats[key]) || 0;
     const shots = count('shots');
@@ -289,14 +298,21 @@
   const showPlayerDetails = player => {
     const signup = player.signup || {};
     const currentTeam = player.teamInfo;
+    const skaterValue = Number(signup.skaterValue ?? signup.value ?? player.skaterValue) || 0;
+    const goalieValue = Number(signup.goalieValue ?? signup.value ?? player.goalieValue) || 0;
+    const playerPosition = signup.position || player.displayPosition;
     $('homePlayerName').textContent = player.displayName;
-    $('homePlayerPosition').textContent = player.displayPosition || 'Player';
+    $('homePlayerPosition').textContent = playerPosition || 'Player';
     $('homePlayerTeam').innerHTML = currentTeam
       ? `${MHL.badge(currentTeam, 'md')}${MHL.teamLink(currentTeam)}`
       : '<span>No team assigned</span>';
     const profilePoints = Number.isSafeInteger(signup.points) ? signup.points : 0;
     const donationTotal = Number(player.trackedStats && player.trackedStats.donations) || 0;
     const statPanels = [
+      statPanel('Player values', [
+        ['Skater value', formatValue(skaterValue)],
+        ['Goalie value', formatValue(goalieValue)],
+      ]),
       statPanel('Pug game stats', trackedStatItems(player.trackedStats || {}, profilePoints)),
       statPanel('Season 2 game stats', trackedStatItems(player.season2TrackedStats || {})),
     ];
@@ -319,6 +335,9 @@
         ...signup,
         ...player,
         name: player.displayName,
+        skaterValue,
+        goalieValue,
+        value: playerPosition === 'Goalie' ? goalieValue : skaterValue,
         bannerConfig: signup.bannerConfig || player.bannerConfig || {},
         bannerDefaults: D.bannerDefaults || {},
         bannerLayers: D.bannerLayers || [],

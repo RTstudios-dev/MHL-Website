@@ -1602,6 +1602,8 @@ const normalizeDraft = (raw, teams, signups) => {
     manualOrder,
     order,
     nextIndex: order.length ? num(raw && raw.nextIndex, Number.MAX_SAFE_INTEGER) % order.length : 0,
+    turnStartedAt: raw && raw.active && Number.isSafeInteger(Number(raw.turnStartedAt))
+      && Number(raw.turnStartedAt) > 0 ? Number(raw.turnStartedAt) : 0,
     picks,
   };
 };
@@ -4549,7 +4551,11 @@ const handleRequest = async (req, res) => {
       }
       draft.showTeams = body.showTeams;
       draft.enableBuying = body.enableBuying;
+      const wasActive = draft.active;
       draft.active = body.draftActive;
+      draft.turnStartedAt = draft.active
+        ? wasActive ? draft.turnStartedAt || Date.now() : Date.now()
+        : 0;
       draft.manualOrder = true;
       data.draft = draft;
       data.site.teamCap = teamBudget;
@@ -5721,6 +5727,11 @@ const handleRequest = async (req, res) => {
     if (p === '/api/draft' && req.method === 'GET') {
       const data = readData();
       const draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
+      if (draft.active && !draft.turnStartedAt) {
+        draft.turnStartedAt = Date.now();
+        data.draft = draft;
+        writeData(data);
+      }
       const player = playerSession(req);
       const signup = player && signupForPlayer(data, player);
       const captainTeam = signup && data.season2Teams.find(team => team.captainSignupId === signup.id);
@@ -5767,6 +5778,7 @@ const handleRequest = async (req, res) => {
         active: draft.active,
         showTeams: draft.showTeams,
         enableBuying: draft.enableBuying,
+        turnStartedAt: draft.turnStartedAt,
         captainTeamId: captainTeam ? captainTeam.id : '',
         currentTeamId: turn ? turn.team.id : '',
         currentTeamName: nextTeam ? nextTeam.name : '',
@@ -5807,6 +5819,7 @@ const handleRequest = async (req, res) => {
       signup.team = captainTeam.id;
       draft.picks.push({ teamId: captainTeam.id, signupId: signup.id, price });
       draft.nextIndex = (turn.index + 1) % draft.order.length;
+      draft.turnStartedAt = Date.now();
       data.draft = draft;
       syncSignupPlayers(data);
       writeData(data);
@@ -6716,6 +6729,7 @@ const handleRequest = async (req, res) => {
           active: false,
           picks: [],
           nextIndex: 0,
+          turnStartedAt: 0,
         }, clean.season2Teams, clean.signups);
       } else {
         const keepCurrentOrder = currentDraft.active || currentDraft.picks.length > 0;
@@ -6727,6 +6741,9 @@ const handleRequest = async (req, res) => {
           order: keepCurrentOrder ? currentDraft.order : clean.draft.order,
           picks: retainedPicks,
           nextIndex: currentDraft.nextIndex,
+          turnStartedAt: currentDraft.active
+            ? currentDraft.turnStartedAt
+            : clean.draft.active ? Date.now() : 0,
         }, clean.season2Teams, clean.signups);
       }
       const signupsById = new Map(clean.signups.map(signup => [signup.id, signup]));

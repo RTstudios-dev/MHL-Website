@@ -19,58 +19,65 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .pro-panel-content{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:start;gap:18px}
 .pro-panel-card{position:relative;overflow:hidden;padding:clamp(20px,3vw,30px);border:1px solid rgba(201,163,92,.32);background:linear-gradient(155deg,rgba(18,36,54,.96),rgba(7,17,29,.96));box-shadow:0 14px 36px rgba(0,0,0,.22)}
 .pro-panel-card::before{position:absolute;top:0;right:0;left:0;height:2px;background:linear-gradient(90deg,transparent,rgba(216,177,93,.78),transparent);content:""}
+#anthemCard{grid-column:1/-1}
 .pro-panel-card h2{margin:0 0 10px;color:#f3efe6;font:700 22px var(--disp);letter-spacing:-.02em}
 .pro-panel-card p{color:#aab8c5;font-size:13px}
-.pro-panel-form{display:grid;gap:16px;margin-top:22px}
+.pro-panel-form{display:grid;gap:12px;margin-top:22px;flex:1;min-height:0;align-content:start}
 .pro-panel-form label{display:block;margin-bottom:7px;color:#c5d0d8;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .pro-panel-form input,.pro-panel-form select{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid rgba(150,178,204,.3);border-radius:3px;background:#07111d;color:#edf2f6;font:inherit}
 .pro-panel-form input[type=file]{padding:6px}
 .pro-panel-form input[type=file]::file-selector-button{margin-right:10px;padding:9px 12px;border:0;border-radius:2px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font:700 11px var(--body);letter-spacing:.06em;text-transform:uppercase}
-.pro-panel-form .btn{min-height:42px;border:1px solid rgba(216,177,93,.7);border-radius:3px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-weight:800;letter-spacing:.05em}
+.pro-panel-form .btn{min-height:48px;border:1px solid rgba(216,177,93,.7);border-radius:3px;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-weight:800;letter-spacing:.05em}
 .pro-panel-form .btn:hover,.anthem-card-actions button:hover{filter:brightness(1.08);transform:translateY(-1px)}
 .pro-panel-form .btn.line,.anthem-card-actions button.line{border-color:rgba(216,177,93,.58);background:transparent;color:#e3c27a}
-.anthem-card-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:start;gap:clamp(20px,4vw,48px)}
+.anthem-editor-art .anthem-artwork{margin-bottom:0}
+.anthem-card-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:stretch;gap:clamp(20px,4vw,48px)}
 .anthem-card-intro,.anthem-editor,.anthem-editor-main,.anthem-editor-art{min-width:0}
-.anthem-editor{margin:0}
-.anthem-editor-art{width:min(100%,260px);margin:0 auto}
-.anthem-artwork{position:relative;display:grid;place-items:center;aspect-ratio:1/1;width:100%;overflow:hidden;border:1px dashed rgba(216,177,93,.56);background:radial-gradient(circle at 50% 35%,rgba(216,177,93,.12),transparent 58%),#081321;color:#d8b15d;text-align:center;cursor:pointer}
+.anthem-card-intro{display:flex;flex-direction:column}
+.anthem-library-stack{display:grid;gap:16px;min-width:0;margin-top:auto;padding-top:24px}
+.anthem-editor{display:flex;width:100%;zoom:1;justify-self:end;margin:0}
+.anthem-editor-main{display:flex;flex:1;min-height:0}
+.anthem-editor-art{width:100%;margin:0}
+.pro-panel-form .anthem-artwork{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;overflow:hidden;border:1px solid #d8b15d;background:#081321;color:#d8b15d;text-align:center;cursor:pointer}
 .anthem-artwork img{position:absolute;width:100%;height:100%;object-fit:cover}
 .anthem-artwork img[hidden]{display:none}
-.anthem-artwork span{padding:18px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.anthem-artwork-button{display:grid;box-sizing:border-box;width:220px;height:60px;max-width:calc(100% - 32px);place-items:center;padding:12px;border:1px solid #d8b15d;background:#102131;color:#d8b15d;font-size:13px;font-weight:700;letter-spacing:.04em;text-align:center;text-transform:uppercase}
 .anthem-artwork input{position:absolute;width:1px;height:1px;opacity:0}
-.anthem-file-picker{display:flex!important;align-items:center;gap:12px;margin:0!important;padding:12px;border:1px solid rgba(150,178,204,.3);background:#07111d;cursor:pointer}
+.anthem-file-picker{display:flex!important;align-items:center;gap:12px;margin:0!important;padding:14px;border:1px solid rgba(150,178,204,.3);background:#07111d;cursor:pointer}
 .anthem-file-picker:focus-visible{outline:2px solid #d8b15d;outline-offset:2px}
 .anthem-file-picker input{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .anthem-file-icon{width:24px;height:24px;flex:none;color:#d8b15d}
 .anthem-file-copy{display:grid;min-width:0;gap:3px}
 .anthem-file-copy strong{color:#e6edf3;font-size:12px}
 .anthem-file-name{overflow:hidden;color:#9eafbf;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-.anthem-transport{display:flex;align-items:center;justify-content:center;gap:12px;margin:18px 0}
-.anthem-transport button{min-width:52px;min-height:42px;border:1px solid rgba(216,177,93,.4);background:#091725;color:#e7d4a7;font-weight:700;cursor:pointer}
-.anthem-transport .anthem-play{display:grid;width:44px;min-width:44px;height:44px;place-items:center;border:1px solid rgba(216,177,93,.7);border-radius:50%;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717}
+.anthem-public-access{display:flex!important;align-items:center;gap:10px;margin:0!important;color:#c5d0d8!important;font-size:12px!important;font-weight:600!important;letter-spacing:normal!important;text-transform:none!important;cursor:pointer}
+.anthem-public-access input[type=checkbox]{width:18px;min-height:18px;flex:none;margin:0;padding:0;accent-color:#d8b15d}
+.anthem-publish-controls{display:grid;gap:12px}
+.anthem-transport{display:flex;align-items:center;justify-content:center;width:100%;margin:22px 0 24px}
+.anthem-transport .anthem-play{flex:0 0 100px;width:100px;min-width:100px;height:100px;min-height:100px;padding:0;border:0;border-radius:0;background:transparent;color:#d8b15d;cursor:pointer}
+.anthem-transport button:focus-visible{outline:2px solid #d8b15d;outline-offset:3px}
+.anthem-play{display:grid;width:44px;min-width:44px;height:44px;min-height:44px;place-items:center;border:1px solid rgba(216,177,93,.7);border-radius:50%;background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717}
 .anthem-play svg{width:20px;height:20px;fill:currentColor}
-.anthem-media-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:12px;width:100%;max-width:680px;margin:0 auto}
-.anthem-video-preview{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;border:1px solid rgba(150,178,204,.25);background:#050b12}
-.anthem-timeline{min-width:0}
-.anthem-trim-track{position:relative;height:44px;overflow:hidden;border:1px solid rgba(150,178,204,.25);background:#050b12}
-.anthem-trim-window{position:absolute;top:0;bottom:0;left:0;width:100%;border:2px solid #d8b15d;box-sizing:border-box;background:linear-gradient(180deg,rgba(216,177,93,.23),rgba(216,177,93,.08));cursor:ew-resize}
-.anthem-trim-window::before,.anthem-trim-window::after{position:absolute;top:0;bottom:0;width:5px;background:#f0d48b;content:""}
-.anthem-trim-window::before{left:0}.anthem-trim-window::after{right:0}
-.anthem-track-range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:1;appearance:none;background:transparent;cursor:ew-resize}
-.anthem-track-range::-webkit-slider-runnable-track{height:100%;background:transparent}
-.anthem-track-range::-moz-range-track{height:100%;background:transparent}
-.anthem-track-range::-webkit-slider-thumb{width:7px;height:100%;appearance:none;border:0;background:#f0d48b}
-.anthem-track-range::-moz-range-thumb{width:7px;height:100%;border:0;border-radius:0;background:#f0d48b}
-.anthem-trim-label{display:flex;justify-content:space-between;gap:4px;margin-top:7px;color:#9eafbf;font-size:10px}
-.anthem-save-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.anthem-save-actions button{min-height:48px}
-.anthem-library{grid-column:1/-1}
+.anthem-transport .anthem-play svg{width:94px;height:94px}
+.anthem-media-row{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:0;width:100%;margin:0 auto}
+.anthem-timeline{width:100%;min-width:0}
+.anthem-trim-track{position:relative;height:52px;overflow:hidden;border:1px solid #d8b15d;border-right-width:6px;background:linear-gradient(180deg,#102131,#050b12)}
+.anthem-waveform{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.anthem-waveform path{fill:none;stroke:#d8b15d;stroke-width:1.6;stroke-linecap:round;opacity:.78}
+.anthem-trim-window{position:absolute;top:0;bottom:0;left:0;z-index:1;width:0;border:2px solid #d8b15d;box-sizing:border-box;background:linear-gradient(180deg,rgba(216,177,93,.32),rgba(216,177,93,.1));cursor:grab;touch-action:none}
+.anthem-trim-window:active{cursor:grabbing}
+.anthem-trim-handle{position:absolute;top:0;bottom:0;z-index:2;width:12px;min-height:0;margin:0;padding:0;transform:translateX(-50%);border:0;border-radius:1px;background:#d8b15d;color:transparent;cursor:ew-resize;touch-action:none}
+.anthem-trim-handle-end{z-index:3}
+.anthem-trim-handle:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.anthem-trim-label{display:flex;justify-content:space-between;gap:4px;margin-top:7px;color:#9eafbf;font-size:11px}
+.anthem-library-play{margin:9px auto 0;cursor:pointer}
+.anthem-library{min-width:0}
 .anthem-library-row{display:flex;gap:14px;overflow-x:auto;padding:4px 1px 14px;scroll-snap-type:x mandatory}
 .anthem-library-empty{color:#aab8c5;font-size:13px}
 .anthem-library-card{flex:0 0 174px;overflow:hidden;border:1px solid rgba(150,178,204,.2);background:rgba(4,12,21,.66);scroll-snap-align:start}
 .anthem-library-art{display:grid;place-items:center;aspect-ratio:1/1;background:radial-gradient(circle,rgba(216,177,93,.14),transparent 62%),#07111d;color:#d8b15d}
 .anthem-library-art img{width:100%;height:100%;object-fit:cover}
-.anthem-library-play{display:block;width:calc(100% - 18px);min-height:34px;margin:9px auto 0;border:1px solid rgba(216,177,93,.6);background:linear-gradient(135deg,#d8b15d,#b38a43);color:#171717;font-size:11px;font-weight:800;cursor:pointer}
+.anthem-library-play{margin:9px auto 0;cursor:pointer}
 .anthem-library-play[disabled]{opacity:.5;cursor:default}
 .anthem-library-copy{padding:11px}
 .anthem-library-copy h3{overflow:hidden;margin:0 0 4px;color:#f3efe6;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
@@ -85,7 +92,8 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
 .pro-panel-preview-note{margin:0 0 18px;padding:14px 18px;border:1px solid rgba(201,163,92,.42);background:linear-gradient(110deg,rgba(201,163,92,.14),rgba(7,17,29,.82));color:#e3c47c;font-size:13px}
 .pro-panel-status[hidden],[hidden]{display:none!important}
 @media(max-width:600px){.pro-panel-shell{width:calc(100% - 24px);padding-top:14px}}
-@media(max-width:760px){.anthem-card-layout{grid-template-columns:1fr}.anthem-card-intro p{max-width:65ch}}
+@media(max-width:760px){.anthem-card-layout{grid-template-columns:1fr;align-items:start}.anthem-card-intro{display:block}.anthem-library-stack{margin-top:24px}.anthem-card-intro p{max-width:65ch}.anthem-transport{margin:16px 0 20px}}
+@media(max-width:600px){.anthem-transport .anthem-play{flex-basis:72px;width:72px;min-width:72px;height:72px;min-height:72px}.anthem-transport .anthem-play svg{width:64px;height:64px}}
 </style>
 </head>
 <body class="mhl-pro-panel-page">
@@ -105,7 +113,16 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
           <div class="anthem-card-intro">
             <h2 id="anthemHeading">Player anthem</h2>
             <p>Upload an MP4 file up to 20MB. Only 15 seconds of the song will be played. Choose to make your entry public or private. You can replace or remove your anthem at any time.</p>
-            <p class="pro-panel-note">Available to MHL Pro Deluxe, MHL Pro Elite, or players with at least €15 in linked lifetime donations. MP4 only; YouTube links are not supported.</p>
+            <div class="anthem-library-stack">
+              <section class="anthem-library" id="publishedCard" hidden>
+                <h2>MHL Pro Published Anthems</h2>
+                <div class="anthem-library-row" id="publishedAnthems"></div>
+              </section>
+              <section class="anthem-library" id="myAnthemsCard" hidden>
+                <h2>My Player Anthems</h2>
+                <div class="anthem-library-row" id="myAnthems"></div>
+              </section>
+            </div>
           </div>
           <div class="anthem-editor">
             <div class="anthem-editor-main">
@@ -115,28 +132,26 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
                   <input id="anthemName" type="text" maxlength="80" placeholder="Name this anthem">
                 </div>
                 <div class="anthem-editor-art">
-                  <label for="anthemArtwork">Preview image</label>
-                  <label class="anthem-artwork" for="anthemArtwork">
+                  <label class="anthem-artwork" for="anthemArtwork" aria-label="Upload preview image">
                     <img id="anthemArtworkPreview" alt="" hidden>
-                    <span id="anthemArtworkPrompt">Choose artwork<br>Click to upload</span>
+                    <span class="anthem-artwork-button" id="anthemArtworkPrompt">Upload preview image</span>
                     <input id="anthemArtwork" type="file" accept="image/png,image/jpeg,image/webp">
                   </label>
                 </div>
-                <div>
-                  <label>Preview and trim (15-second maximum)</label>
-                  <div class="anthem-transport">
-                    <button id="anthemBack" type="button" aria-label="Back 10 seconds">−10 sec</button>
-                    <button id="anthemPlay" class="anthem-play" type="button" aria-label="Play anthem preview"></button>
-                    <button id="anthemForward" type="button" aria-label="Forward 10 seconds">+10 sec</button>
-                  </div>
+                <div role="group" aria-label="Choose a clip segment up to 15 seconds">
                   <div class="anthem-media-row">
-                    <video id="anthemVideo" class="anthem-video-preview" playsinline preload="auto"></video>
+                    <video id="anthemVideo" playsinline preload="auto" hidden></video>
+                    <div class="anthem-transport">
+                      <button id="anthemPlay" class="anthem-play" type="button" aria-label="Play anthem preview"></button>
+                    </div>
                     <div class="anthem-timeline">
                       <div class="anthem-trim-track" id="anthemTrimTrack">
+                        <svg class="anthem-waveform" viewBox="0 0 512 44" preserveAspectRatio="none" aria-hidden="true"><path id="anthemWaveformPath"></path></svg>
                         <div class="anthem-trim-window" id="anthemTrimWindow"></div>
-                        <input class="anthem-track-range" id="anthemTrimStart" type="range" min="0" max="0" step="0.1" value="0" aria-label="Choose anthem segment position">
+                        <button class="anthem-trim-handle anthem-trim-handle-start" id="anthemTrimStart" type="button" role="slider" tabindex="0" aria-label="Clip segment start" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00" disabled></button>
+                        <button class="anthem-trim-handle anthem-trim-handle-end" id="anthemTrimEnd" type="button" role="slider" tabindex="0" aria-label="Clip segment end" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00" disabled></button>
                       </div>
-                      <div class="anthem-trim-label"><span id="anthemTrimFrom">Start 0:00</span><span id="anthemTrimTo">End 0:15</span><span id="anthemDuration">Duration 0:00</span></div>
+                      <div class="anthem-trim-label"><span id="anthemTrimFrom">Start 0:00</span><span id="anthemTrimTo">End 0:00</span><span id="anthemDuration">Clip 0:00</span></div>
                     </div>
                   </div>
                 </div>
@@ -145,25 +160,17 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
                   <span class="anthem-file-copy"><strong>Choose an MP4 file</strong><span class="anthem-file-name" id="anthemFileName">No video selected</span></span>
                   <input id="anthemFile" type="file" accept="video/mp4,.mp4">
                 </label>
-                <div>
-                  <label>Publish setting</label>
-                  <div class="anthem-save-actions">
-                    <button class="btn line" id="savePrivate" type="button">Keep To My Self</button>
-                    <button class="btn" id="savePublic" type="button">Allow MHL Pro Public Access</button>
-                  </div>
+                <div class="anthem-publish-controls">
+                  <label class="anthem-public-access" for="anthemPublicAccess">
+                    <input id="anthemPublicAccess" type="checkbox" checked>
+                    <span>Let Other MHL Pro Members Use This Anthem</span>
+                  </label>
+                  <button class="btn" id="publishAnthem" type="button">Publish</button>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </section>
-      <section class="pro-panel-card anthem-library" id="publishedCard" hidden>
-        <h2>MHL Pro Published Anthems</h2>
-        <div class="anthem-library-row" id="publishedAnthems"></div>
-      </section>
-      <section class="pro-panel-card anthem-library" id="myAnthemsCard" hidden>
-        <h2>My Player Anthems</h2>
-        <div class="anthem-library-row" id="myAnthems"></div>
       </section>
     </section>
     <section class="pro-panel-card" id="accessCard" hidden>
@@ -182,21 +189,30 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   const $ = id => document.getElementById(id);
   const status = $('panelStatus');
   const video = $('anthemVideo');
-  const trimRange = $('anthemTrimStart');
+  const trimStartHandle = $('anthemTrimStart');
+  const trimEndHandle = $('anthemTrimEnd');
+  const waveformPath = $('anthemWaveformPath');
   let objectUrl = '';
+  let waveformRequest = 0;
   let duration = 0;
   let trimStart = 0;
+  let trimEnd = 0;
   let playingLibraryAudio = null;
   const maxClip = 15;
+  const minClip = 0.01;
+  const playIconMarkup = playing => playing
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h5v16H6zM13 4h5v16h-5z"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
   const setPreviewPlayState = playing => {
-    $('anthemPlay').innerHTML = playing
-      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h5v16H6zM13 4h5v16h-5z"/></svg>'
-      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
+    $('anthemPlay').innerHTML = playIconMarkup(playing);
     $('anthemPlay').setAttribute('aria-label', playing ? 'Pause anthem preview' : 'Play anthem preview');
   };
   const formatTime = seconds => {
-    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
-    return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
+    const centiseconds = Math.round(Math.max(0, Number(seconds) || 0) * 100);
+    const whole = Math.floor(centiseconds / 100);
+    const fraction = centiseconds % 100;
+    const time = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+    return fraction ? `${time}.${String(fraction).padStart(2, '0')}` : time;
   };
   const showStatus = (message, error = false) => {
     status.textContent = message;
@@ -259,8 +275,10 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       audio.hidden = true;
       const play = document.createElement('button');
       play.type = 'button';
-      play.className = 'anthem-library-play';
-      play.textContent = 'Play anthem';
+      play.className = 'anthem-library-play anthem-play';
+      play.innerHTML = playIconMarkup(false);
+      play.setAttribute('aria-label', 'Play anthem');
+      play.setAttribute('aria-pressed', 'false');
       play.addEventListener('click', async () => {
         if (!audio.paused) {
           audio.pause();
@@ -277,9 +295,15 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
           showStatus(`Could not play this anthem: ${error.message}`, true);
         }
       });
-      audio.addEventListener('play', () => { play.textContent = 'Pause anthem'; });
+      audio.addEventListener('play', () => {
+        play.innerHTML = playIconMarkup(true);
+        play.setAttribute('aria-label', 'Pause anthem');
+        play.setAttribute('aria-pressed', 'true');
+      });
       audio.addEventListener('pause', () => {
-        play.textContent = 'Play anthem';
+        play.innerHTML = playIconMarkup(false);
+        play.setAttribute('aria-label', 'Play anthem');
+        play.setAttribute('aria-pressed', 'false');
         if (playingLibraryAudio === audio) playingLibraryAudio = null;
       });
       audio.addEventListener('timeupdate', () => {
@@ -325,27 +349,151 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     render(data);
   };
   const updateTrimDisplay = () => {
-    const widthSeconds = Math.min(maxClip, duration || maxClip);
-    const maxStart = Math.max(0, duration - widthSeconds);
-    trimStart = Math.max(0, Math.min(Number(trimRange.value) || 0, maxStart));
-    trimRange.max = String(maxStart);
-    trimRange.value = String(trimStart);
-    const left = duration > 0 ? trimStart / duration * 100 : 0;
-    const width = duration > 0 ? widthSeconds / duration * 100 : 100;
+    const clipDuration = Math.max(0, duration);
+    const minimumSegment = Math.min(minClip, clipDuration);
+    const startMin = Math.max(0, trimEnd - maxClip);
+    const startMax = Math.max(startMin, trimEnd - minimumSegment);
+    const endMin = Math.min(clipDuration, trimStart + minimumSegment);
+    const endMax = Math.min(clipDuration, trimStart + maxClip);
+    trimStartHandle.setAttribute('aria-valuemin', startMin.toFixed(2));
+    trimStartHandle.setAttribute('aria-valuemax', startMax.toFixed(2));
+    trimStartHandle.setAttribute('aria-valuenow', trimStart.toFixed(2));
+    trimStartHandle.setAttribute('aria-valuetext', formatTime(trimStart));
+    trimEndHandle.setAttribute('aria-valuemin', endMin.toFixed(2));
+    trimEndHandle.setAttribute('aria-valuemax', endMax.toFixed(2));
+    trimEndHandle.setAttribute('aria-valuenow', trimEnd.toFixed(2));
+    trimEndHandle.setAttribute('aria-valuetext', formatTime(trimEnd));
+    trimStartHandle.disabled = clipDuration === 0;
+    trimEndHandle.disabled = clipDuration === 0;
+    const left = clipDuration > 0 ? trimStart / clipDuration * 100 : 0;
+    const right = clipDuration > 0 ? trimEnd / clipDuration * 100 : 0;
     $('anthemTrimWindow').style.left = `${left}%`;
-    $('anthemTrimWindow').style.width = `${width}%`;
-    const right = Math.min(100, left + width);
-    const fadeStart = Math.max(0, left - 5);
-    const fadeEnd = Math.min(100, right + 5);
-    $('anthemTrimTrack').style.background = `linear-gradient(90deg, rgba(216,177,93,.02) ${fadeStart}%, transparent ${left}%, rgba(216,177,93,.14) ${left}%, rgba(216,177,93,.14) ${right}%, transparent ${fadeEnd}%, rgba(216,177,93,.02) 100%), #050b12`;
+    $('anthemTrimWindow').style.width = `${Math.max(0, right - left)}%`;
+    trimStartHandle.style.left = `${left}%`;
+    trimEndHandle.style.left = `${right}%`;
     $('anthemTrimFrom').textContent = `Start ${formatTime(trimStart)}`;
-    $('anthemTrimTo').textContent = `End ${formatTime(trimStart + widthSeconds)}`;
-    $('anthemDuration').textContent = `Duration ${formatTime(duration)}`;
+    $('anthemTrimTo').textContent = `End ${formatTime(trimEnd)}`;
+    $('anthemDuration').textContent = `Clip ${formatTime(clipDuration)}`;
   };
-  const seek = amount => {
-    if (!video.src || !Number.isFinite(video.duration)) return;
-    video.currentTime = Math.max(trimStart, Math.min(video.currentTime + amount, Math.min(trimStart + maxClip, duration)));
+  const createWaveformPath = audioBuffer => {
+    const bins = 512;
+    const channelData = Array.from({ length: audioBuffer.numberOfChannels }, (_, index) =>
+      audioBuffer.getChannelData(index));
+    const commands = [];
+    for (let bin = 0; bin < bins; bin += 1) {
+      const start = Math.floor(bin * audioBuffer.length / bins);
+      const end = Math.max(start + 1, Math.floor((bin + 1) * audioBuffer.length / bins));
+      let peak = 0;
+      for (let sample = start; sample < end; sample += 1) {
+        for (const channel of channelData) peak = Math.max(peak, Math.abs(channel[sample] || 0));
+      }
+      const height = Math.max(1, peak * 20);
+      commands.push(`M${bin + 0.5} ${22 - height}V${22 + height}`);
+    }
+    return commands.join('');
   };
+  const loadWaveform = async file => {
+    const requestId = ++waveformRequest;
+    waveformPath.setAttribute('d', '');
+    let audioContext;
+    try {
+      if (!window.AudioContext) throw new Error('Audio waveform previews are not supported in this browser.');
+      audioContext = new AudioContext();
+      const audioBuffer = await audioContext.decodeAudioData(await file.arrayBuffer());
+      if (requestId === waveformRequest) waveformPath.setAttribute('d', createWaveformPath(audioBuffer));
+    } catch (error) {
+      if (requestId === waveformRequest)
+        showStatus(`Could not create the audio waveform: ${error.message}`, true);
+    } finally {
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close();
+    }
+  };
+  const setTrimHandle = (handle, value) => {
+    if (!duration) return;
+    const minimumSegment = Math.min(minClip, duration);
+    if (handle === 'start') {
+      const minimum = Math.max(0, trimEnd - maxClip);
+      const maximum = Math.max(minimum, trimEnd - minimumSegment);
+      trimStart = Math.max(minimum, Math.min(value, maximum));
+    } else {
+      const minimum = Math.min(duration, trimStart + minimumSegment);
+      const maximum = Math.min(duration, trimStart + maxClip);
+      trimEnd = Math.max(minimum, Math.min(value, maximum));
+    }
+    updateTrimDisplay();
+    if (!video.paused && (video.currentTime < trimStart || video.currentTime >= trimEnd)) {
+      video.pause();
+      video.currentTime = trimStart;
+    }
+  };
+  const bindTrimHandle = (element, handle) => {
+    element.addEventListener('pointerdown', event => {
+      if (!duration) return;
+      element.setPointerCapture(event.pointerId);
+      const moveHandle = pointerEvent => {
+        const rect = $('anthemTrimTrack').getBoundingClientRect();
+        if (!rect.width) return;
+        const position = Math.max(0, Math.min(1, (pointerEvent.clientX - rect.left) / rect.width));
+        setTrimHandle(handle, Math.round(position * duration * 100) / 100);
+      };
+      const stopDragging = pointerEvent => {
+        element.removeEventListener('pointermove', moveHandle);
+        element.removeEventListener('pointerup', stopDragging);
+        element.removeEventListener('pointercancel', stopDragging);
+        if (element.hasPointerCapture(pointerEvent.pointerId))
+          element.releasePointerCapture(pointerEvent.pointerId);
+      };
+      moveHandle(event);
+      element.addEventListener('pointermove', moveHandle);
+      element.addEventListener('pointerup', stopDragging);
+      element.addEventListener('pointercancel', stopDragging);
+    });
+    element.addEventListener('keydown', event => {
+      if (!duration) return;
+      const current = handle === 'start' ? trimStart : trimEnd;
+      const step = event.shiftKey ? 1 : 0.1;
+      let next;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = current - step;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = current + step;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = duration;
+      else return;
+      event.preventDefault();
+      setTrimHandle(handle, next);
+    });
+  };
+  $('anthemTrimWindow').addEventListener('pointerdown', event => {
+    if (!duration) return;
+    event.preventDefault();
+    const windowElement = $('anthemTrimWindow');
+    const track = $('anthemTrimTrack');
+    const startingX = event.clientX;
+    const startingStart = trimStart;
+    const segmentLength = trimEnd - trimStart;
+    windowElement.setPointerCapture(event.pointerId);
+    const moveWindow = pointerEvent => {
+      const rect = track.getBoundingClientRect();
+      if (!rect.width) return;
+      const change = (pointerEvent.clientX - startingX) / rect.width * duration;
+      trimStart = Math.max(0, Math.min(startingStart + change, duration - segmentLength));
+      trimEnd = trimStart + segmentLength;
+      updateTrimDisplay();
+      if (!video.paused && (video.currentTime < trimStart || video.currentTime >= trimEnd)) {
+        video.pause();
+        video.currentTime = trimStart;
+      }
+    };
+    const stopMoving = pointerEvent => {
+      windowElement.removeEventListener('pointermove', moveWindow);
+      windowElement.removeEventListener('pointerup', stopMoving);
+      windowElement.removeEventListener('pointercancel', stopMoving);
+      if (windowElement.hasPointerCapture(pointerEvent.pointerId))
+        windowElement.releasePointerCapture(pointerEvent.pointerId);
+    };
+    windowElement.addEventListener('pointermove', moveWindow);
+    windowElement.addEventListener('pointerup', stopMoving);
+    windowElement.addEventListener('pointercancel', stopMoving);
+  });
   const playSegment = async () => {
     if (!video.src || !duration) return showStatus('Choose an MP4 file to preview it.', true);
     if (!video.paused) {
@@ -361,11 +509,12 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   };
   video.addEventListener('loadedmetadata', () => {
     duration = Number.isFinite(video.duration) ? video.duration : 0;
-    trimRange.value = '0';
+    trimStart = 0;
+    trimEnd = Math.min(maxClip, duration);
     updateTrimDisplay();
   });
   video.addEventListener('timeupdate', () => {
-    if (video.currentTime >= Math.min(trimStart + maxClip, duration)) {
+    if (video.currentTime >= trimEnd) {
       video.pause();
       video.currentTime = trimStart;
     }
@@ -373,18 +522,26 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
   video.addEventListener('play', () => setPreviewPlayState(true));
   video.addEventListener('pause', () => setPreviewPlayState(false));
   setPreviewPlayState(false);
-  trimRange.addEventListener('input', updateTrimDisplay);
+  bindTrimHandle(trimStartHandle, 'start');
+  bindTrimHandle(trimEndHandle, 'end');
   $('anthemFile').addEventListener('change', () => {
     const file = $('anthemFile').files[0];
     $('anthemFileName').textContent = file ? file.name : 'No video selected';
     duration = 0;
     trimStart = 0;
+    trimEnd = 0;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = file ? URL.createObjectURL(file) : '';
     video.pause();
+    video.hidden = true;
     video.src = objectUrl;
     video.load();
-    if (!file) updateTrimDisplay();
+    updateTrimDisplay();
+    if (file) void loadWaveform(file);
+    else {
+      waveformRequest += 1;
+      waveformPath.setAttribute('d', '');
+    }
   });
   $('anthemArtwork').addEventListener('change', () => {
     const file = $('anthemArtwork').files[0];
@@ -400,8 +557,6 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     event.preventDefault();
     $('anthemFile').click();
   });
-  $('anthemBack').addEventListener('click', () => seek(-10));
-  $('anthemForward').addEventListener('click', () => seek(10));
   $('anthemPlay').addEventListener('click', playSegment);
   const saveAnthem = async visibility => {
     const file = $('anthemFile').files[0];
@@ -409,8 +564,10 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
     if (!file.name.toLowerCase().endsWith('.mp4') || (file.type && file.type !== 'video/mp4'))
       return showStatus('Choose an MP4 video file.', true);
     if (!$('anthemName').value.trim()) return showStatus('Enter a display name for your anthem.', true);
-    const segmentLength = Math.min(maxClip, duration || maxClip);
-    const trimEnd = trimStart + segmentLength;
+    if (!duration || trimEnd <= trimStart)
+      return showStatus('Choose a clip segment longer than zero seconds.', true);
+    if (trimEnd - trimStart > maxClip)
+      return showStatus('Choose a clip segment no longer than 15 seconds.', true);
     const form = new FormData();
     form.set('video', file);
     form.set('displayName', $('anthemName').value.trim());
@@ -433,7 +590,11 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       video.load();
       duration = 0;
       trimStart = 0;
+      trimEnd = 0;
       $('anthemFileName').textContent = 'No video selected';
+      video.hidden = true;
+      waveformRequest += 1;
+      waveformPath.setAttribute('d', '');
       const artworkObjectUrl = $('anthemArtworkPreview').dataset.objectUrl;
       if (artworkObjectUrl) URL.revokeObjectURL(artworkObjectUrl);
       $('anthemArtworkPreview').dataset.objectUrl = '';
@@ -442,13 +603,15 @@ body.mhl-pro-panel-page::before{background:radial-gradient(ellipse at 50% 0,rgba
       $('anthemArtworkPrompt').hidden = false;
       updateTrimDisplay();
       await load();
-      showStatus(visibility === 'public' ? 'Anthem saved to your library and published.' : 'Anthem saved privately to your library.');
+      showStatus(visibility === 'public'
+        ? 'Anthem published to the MHL Pro library.'
+        : 'Anthem saved privately to your library.');
     } catch (error) {
       showStatus(error.message, true);
     }
   };
-  $('savePrivate').addEventListener('click', () => saveAnthem('private'));
-  $('savePublic').addEventListener('click', () => saveAnthem('public'));
+  $('publishAnthem').addEventListener('click', () =>
+    saveAnthem($('anthemPublicAccess').checked ? 'public' : 'private'));
   const anthemAction = async (id, suffix, method, body) => {
     try {
       await request(`/api/mhl-pro/panel/anthems/${id}${suffix}`, {

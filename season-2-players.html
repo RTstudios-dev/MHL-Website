@@ -71,6 +71,7 @@
 .season2-teams-board h2{margin:0 0 14px;font-family:var(--disp);font-size:clamp(22px,3vw,34px);font-weight:500}
 .season2-team-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;min-width:900px}
 .season2-team-card{min-width:0;padding:12px;border:1px solid transparent;background:transparent}
+.season2-team-card.is-picking{outline:2px solid var(--gold);outline-offset:-2px;box-shadow:0 0 16px rgba(216,177,93,.22)}
 .season2-team-divider{grid-column:1/-1;height:0;border-top:2px solid var(--gold)}
 .season2-team-logo{height:36px;margin-bottom:3px;display:grid;place-items:center}
 .season2-team-logo img{width:34px;height:34px;object-fit:contain}
@@ -293,6 +294,14 @@
         teamPlayerRow(player, picks.length + index + (hasCaptain ? 2 : 1), showStats));
     return `${captain}${pickedRows.join('')}${otherPlayers.join('')}`;
   };
+  const updateDraftCountdown = () => {
+    const timer = teamsBoard.querySelector('#draftPickTimer');
+    if (!timer) return;
+    const duration = 5 * 60 * 1000;
+    const remaining = Math.max(0, duration - (Date.now() - Number(draftState.turnStartedAt)));
+    const seconds = Math.ceil(remaining / 1000);
+    timer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  };
   const drawTeamsBoard = () => {
     teamsBoard.hidden = !draftState.showTeams;
     if (teamsBoard.hidden) {
@@ -300,7 +309,9 @@
       return;
     }
     const title = draftState.active
-      ? `Season 2 Teams - <strong>${MHL.esc(draftState.currentTeamName || 'Draft')}'s Pick</strong> - ${draftState.complete ? 'Finished' : `Round ${draftState.round || 1}`}`
+      ? draftState.complete
+        ? 'Season 2 Teams - <strong>Finished</strong>'
+        : 'Season 2 Teams - <strong><span id="draftPickTimer">05:00</span> until next pick</strong>'
       : 'Season 2 Teams';
     const compactBudget = value => new Intl.NumberFormat('en-US', {
       notation: 'compact', maximumFractionDigits: 0,
@@ -309,12 +320,14 @@
       (draftState.teams || []).map((team, index) => {
         const roster = teamRosterHtml(team);
         const teamLogo = teamLogoMarkup(team);
-        return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card"><div class="season2-team-logo team-logo-container">${teamLogo}</div>
+        const isPicking = draftState.active && !draftState.complete && team.id === draftState.currentTeamId;
+        return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card${isPicking ? ' is-picking' : ''}"${isPicking ? ' aria-current="true"' : ''}><div class="season2-team-logo team-logo-container">${teamLogo}</div>
           <div class="season2-team-budget">${MHL.esc(compactBudget(team.remainingBudget))}</div>
           <h3 title="${MHL.esc(team.name)}">${MHL.esc(team.name)}</h3>
           ${roster ? `<ol class="season2-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}</article>`;
       }).join('')
     }</div>`;
+    updateDraftCountdown();
     teamsBoard.querySelectorAll('.season2-team-avatar img, .season2-team-logo img').forEach(image => image.addEventListener('error', () => {
       image.hidden = true;
       image.nextElementSibling.hidden = false;
@@ -589,6 +602,7 @@
   draw();
   await loadOwnEntry();
   draw();
+  window.setInterval(updateDraftCountdown, 1000);
   window.setInterval(refreshDraftState, 3000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refreshDraftState();
