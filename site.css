@@ -88,7 +88,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-actions .top-signup:hover{background:var(--gold-hi);color:var(--on-gold)}
 .player-identity{display:flex;align-items:center;gap:9px;min-width:0;max-width:min(380px,34vw)}
 .player-identity[hidden],.player-tier-badge[hidden]{display:none}
-.player-identity-name{overflow:hidden;color:var(--ink);font-size:13px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
 .player-tier-badge{display:inline-flex;flex:none;align-items:center;min-height:26px;padding:0 10px;border:1px solid #f0d38a;border-radius:4px;background:linear-gradient(135deg,#594019,#d8b15d 48%,#805d21);box-shadow:0 0 12px rgba(216,177,93,.25),inset 0 1px rgba(255,255,255,.32);color:#fff8e6;font-size:10px;font-weight:900;letter-spacing:.09em;line-height:1;text-shadow:0 1px 2px #3a2609;text-transform:uppercase;white-space:nowrap}
 .player-notifications{position:fixed;top:80px;right:clamp(16px,1.5vw,24px);z-index:31;display:flex;justify-content:flex-end}
 .player-notifications[hidden]{display:none}
@@ -182,11 +181,16 @@ dialog.prompt-dialog::backdrop{background:#000b}
 .player-stats-search{display:grid;flex:1;max-width:320px;gap:4px;color:var(--muted);font-size:14px}
 .player-stats-search input{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);padding:9px 12px;min-height:44px;width:100%}
 .player-stats-point-key{margin:0 12px 9px;color:var(--muted);font-size:13px;line-height:1.4}
-.player-stats-controls{display:grid;gap:18px;margin-bottom:24px}
+.player-stats-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,200px);align-items:stretch;gap:16px;margin-bottom:24px}
+.player-stats-control-stack{display:grid;align-content:start;gap:12px;min-width:0}
+.player-stats-control-stack .player-stats-top-row{margin:0}
 .player-stats-filter-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 26px}
 .player-stats-filter-row .seg{margin:0}
 .player-stats-list-toolbar{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:0 0 16px}
 .player-stats-row-controls{display:flex;align-items:flex-end;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin:0}
+.player-stats-sort{position:relative;min-width:0;color:var(--muted);font-size:14px}
+.player-stats-sort span{position:absolute;top:8px;left:12px;z-index:1;pointer-events:none}
+.player-stats-sort select{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:9px 12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit}
 .player-stats-row-controls label{display:grid;gap:4px;color:var(--muted);font-size:14px}
 .player-stats-row-controls select{min-width:170px;min-height:44px;padding:9px 12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit}
 .player-stats-direction{display:inline-flex;min-height:44px;border:1px solid var(--line);background:var(--paper)}
@@ -308,6 +312,14 @@ dialog.prompt-dialog::backdrop{background:#000b}
 .home-mast h1{font-family:var(--disp);font-size:clamp(42px,6vw,76px);font-weight:900;line-height:1}
 .home-mast .facts{justify-content:center;margin-top:8px}
 .home-mast .facts div{min-width:140px}
+.home-countdown{display:grid;justify-items:center;gap:12px;margin-top:8px}
+.home-countdown[hidden]{display:none}
+.home-countdown h2{color:var(--gold);font-family:var(--disp);font-size:clamp(20px,3vw,28px);font-weight:700}
+.home-countdown-clock{display:grid;grid-template-columns:repeat(4,minmax(58px,76px));gap:8px}
+.home-countdown-clock div{display:grid;gap:3px}
+.home-countdown-clock strong{color:var(--ink);font-family:var(--disp);font-size:clamp(22px,4vw,32px);font-variant-numeric:tabular-nums;line-height:1}
+.home-countdown-clock small{color:var(--muted);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.home-countdown>p{color:var(--ink);font-size:14px;font-weight:700}
 .home-player-directory{position:relative;z-index:5;width:min(560px,100%);margin:-24px auto 52px}
 .home-player-directory>label{display:block;margin-bottom:8px;color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.14em;text-align:left;text-transform:uppercase}
 .home-player-directory>input{display:block;width:100%;min-height:50px;padding:12px 16px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:inherit}
@@ -622,7 +634,6 @@ dialog.prompt-dialog::backdrop{background:#000b}
   .top-actions{gap:6px}
   .top-actions .btn{min-height:38px;padding:0 10px;font-size:9px;letter-spacing:.1em}
   .player-identity{max-width:52vw;gap:6px}
-  .player-identity-name{max-width:18vw;font-size:11px}
   .player-tier-badge{min-height:24px;padding:0 7px;font-size:8px;letter-spacing:.06em}
   .header-icon-link{width:36px;height:36px;padding:2px}
   .steam-login-top.is-profile{width:36px;height:36px;min-height:36px;padding:0}

@@ -23,20 +23,57 @@
 <div class="ph">
   <h1>Player Stats</h1>
 </div>
-<div class="player-stats-top-row" id="playerStatsTopRow">
-  <div class="stats-source-switch" role="group" aria-label="Stats source" id="statsSource">
-    <button type="button" data-source="pug" aria-pressed="false">Pug Stats</button>
-    <button type="button" data-source="season2" aria-pressed="false">Season 2 Stats</button>
-  </div>
-</div>
 <div class="player-stats-controls" id="playerStatsControls">
-  <div class="player-stats-filter-row">
-    <div class="player-filter" role="group" aria-label="Player filter" id="playerFilters">
-      <button type="button" data-filter="all" aria-pressed="true">All Players</button>
-      <button type="button" data-filter="goalie" aria-pressed="false">Goalies</button>
-      <button type="button" data-filter="skater" aria-pressed="false">Skaters</button>
+  <div class="player-stats-control-stack">
+    <div class="player-stats-top-row" id="playerStatsTopRow">
+      <div class="stats-source-switch" role="group" aria-label="Stats source" id="statsSource">
+        <button type="button" data-source="pug" aria-pressed="false">Pug Stats</button>
+        <button type="button" data-source="season2" aria-pressed="false">Season 2 Stats</button>
+      </div>
+    </div>
+    <div class="player-stats-filter-row">
+      <div class="player-filter" role="group" aria-label="Player filter" id="playerFilters">
+        <button type="button" data-filter="all" aria-pressed="true">All Players</button>
+        <button type="button" data-filter="goalie" aria-pressed="false">Goalies</button>
+        <button type="button" data-filter="skater" aria-pressed="false">Skaters</button>
+      </div>
     </div>
   </div>
+  <label class="player-stats-sort" for="statSelect">
+    <span>Sort by</span>
+    <select id="statSelect">
+      <option value="p">Points</option>
+      <option value="gamesPlayed">Games played</option>
+      <option value="w">Wins</option>
+      <option value="l">Losses</option>
+      <option value="g">Goals</option>
+      <option value="vg">Volley Goals</option>
+      <option value="a">Assists</option>
+      <option value="s">Saves</option>
+      <option value="stickSaves">Stick saves</option>
+      <option value="bodySaves">Body saves</option>
+      <option value="passes">Passes</option>
+      <option value="shots">Shots</option>
+      <option value="goalPercentage">Goal %</option>
+      <option value="goalieGames">Goalie games</option>
+      <option value="skaterGames">Skater games</option>
+      <option value="goalsPerGame">Goals per game</option>
+      <option value="assistsPerGame">Assists per game</option>
+      <option value="savesPerGame">Saves per game</option>
+      <option value="averageSavePercentagePerGame">Average save % per game</option>
+      <option value="gamesScoredIn">Games scored in</option>
+      <option value="gamesWith3Goals">3+ goal games</option>
+      <option value="gamesWith5Goals">5+ goal games</option>
+      <option value="gamesWith10Goals">10+ goal games</option>
+      <option value="gamesWith100PercentGoalPercentage">100% goal % games</option>
+      <option value="gamesWith100PercentSavePercentage">100% save % games</option>
+      <option value="gamesWith10Saves">10+ save games</option>
+      <option value="gamesWith20Saves">20+ save games</option>
+      <option value="gamesWith30Saves">30+ save games</option>
+      <option value="donations" hidden>Donations</option>
+      <option value="value">Value</option>
+    </select>
+  </label>
 </div>
 <div id="leaders"><div class="sk"></div></div>
 <section aria-labelledby="hAll" id="allBlock" hidden>
@@ -51,40 +88,6 @@
         <button type="button" data-direction="high" aria-pressed="true">Highest</button>
         <button type="button" data-direction="low" aria-pressed="false">Lowest</button>
       </div>
-      <label for="statSelect">Sort by
-        <select id="statSelect">
-          <option value="p">Points</option>
-          <option value="gamesPlayed">Games played</option>
-          <option value="w">Wins</option>
-          <option value="l">Losses</option>
-          <option value="g">Goals</option>
-          <option value="vg">Volley Goals</option>
-          <option value="a">Assists</option>
-          <option value="s">Saves</option>
-          <option value="stickSaves">Stick saves</option>
-          <option value="bodySaves">Body saves</option>
-          <option value="passes">Passes</option>
-          <option value="shots">Shots</option>
-          <option value="goalPercentage">Goal %</option>
-          <option value="goalieGames">Goalie games</option>
-          <option value="skaterGames">Skater games</option>
-          <option value="goalsPerGame">Goals per game</option>
-          <option value="assistsPerGame">Assists per game</option>
-          <option value="savesPerGame">Saves per game</option>
-          <option value="averageSavePercentagePerGame">Average save % per game</option>
-          <option value="gamesScoredIn">Games scored in</option>
-          <option value="gamesWith3Goals">3+ goal games</option>
-          <option value="gamesWith5Goals">5+ goal games</option>
-          <option value="gamesWith10Goals">10+ goal games</option>
-          <option value="gamesWith100PercentGoalPercentage">100% goal % games</option>
-          <option value="gamesWith100PercentSavePercentage">100% save % games</option>
-          <option value="gamesWith10Saves">10+ save games</option>
-          <option value="gamesWith20Saves">20+ save games</option>
-          <option value="gamesWith30Saves">30+ save games</option>
-          <option value="donations" hidden>Donations</option>
-          <option value="value">Value</option>
-        </select>
-      </label>
     </div>
   </div>
   <div id="all"></div>

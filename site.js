@@ -12,6 +12,12 @@
   const current = here.startsWith('/team/') || ['/matches', '/standings', '/teams'].includes(here) ? '/league' : here;
   const draftBoard = '/season-2-players';
   const cur = href => href === current ? ' aria-current="page"' : '';
+  const MHL_TIER_LABELS = Object.freeze({
+    free: 'MHL Free',
+    pro: 'MHL Pro',
+    deluxe: 'MHL Deluxe',
+    elite: 'MHL Elite',
+  });
   let checkingDraftTurn = false;
   let notificationsEnabled = false;
   let notificationAnimationTimer = 0;
@@ -32,14 +38,17 @@
     const response = await fetch('/api/mhl-pro', { cache: 'no-store' });
     if (!response.ok) throw new Error('Could not load your MHL tier.');
     const result = await response.json();
-    if (!result.membership) {
+    const tierLabel = result.player && MHL_TIER_LABELS[result.player.tierKey];
+    if (!tierLabel) {
       badge.hidden = true;
       badge.textContent = '';
       badge.removeAttribute('title');
+      badge.removeAttribute('aria-label');
       return;
     }
-    badge.textContent = result.membership.tierName;
-    badge.title = result.membership.tierName;
+    badge.textContent = tierLabel;
+    badge.title = tierLabel;
+    badge.setAttribute('aria-label', `Player tier: ${tierLabel}`);
     badge.hidden = false;
   };
   const addCaptainScheduleLink = async () => {
@@ -76,10 +85,8 @@
   };
   M.refreshPlayerButton = async function () {
     const identity = document.getElementById('playerIdentity');
-    const identityName = document.getElementById('playerIdentityName');
     const tierBadge = document.getElementById('playerTierBadge');
     identity.hidden = true;
-    identityName.textContent = '';
     tierBadge.hidden = true;
     tierBadge.textContent = '';
     const sessionResponse = await fetch('/api/player/me', { cache: 'no-store' });
@@ -105,8 +112,6 @@
     }
     if (!signupResponse.ok) throw new Error('Could not load your player profile.');
     const result = await signupResponse.json();
-    identityName.textContent = result.signup.discord || result.signup.name;
-    identityName.title = identityName.textContent;
     identity.hidden = false;
     showSteamProfileButton(result.signup);
     document.querySelector('.top-signup').hidden = true;
@@ -277,7 +282,6 @@
       <nav class="top-nav" aria-label="Main">${NAV.map(([h, t]) => `<a href="${h}"${cur(h)}>${t}</a>`).join('')}</nav>
       <div class="top-actions"><a class="btn top-signup" href="/sign-up">Sign Up for season 2</a><span id="discordSlot"></span>
         <span class="player-identity" id="playerIdentity" hidden>
-          <span class="player-identity-name" id="playerIdentityName"></span>
           <span class="player-tier-badge" id="playerTierBadge" hidden></span>
         </span>
       </div>`;
@@ -484,7 +488,7 @@
   M.played = (m, D) => M.state(m, M.bestOf(D, m)).decided;
 
   // box score for one series
-  M.scoreboard = (m, D) => {
+  M.scoreboard = (m, D, { hideDate = false } = {}) => {
     const A = D.T[m.a], B = D.T[m.b], bestOf = M.bestOf(D, m);
     const st = M.state(m, bestOf), s = M.status(m, st), pts = M.points(st);
     const round = D.R[m.round];
@@ -509,7 +513,9 @@
           ? `Champion: <b>${esc(M.code(winner))}</b> · Finalist: <b>${esc(M.code(loser))}</b>`
           : `Advances: <b>${esc(M.code(winner))}</b> · Eliminated: <b>${esc(M.code(loser))}</b>`}</span>`
         : `<span>${esc(M.code(winner))} win ${Math.max(st.wa, st.wb)}-${Math.min(st.wa, st.wb)}</span><span>Points <b>${esc(M.code(A))} ${pts[0]}</b>, <b>${esc(M.code(B))} ${pts[1]}</b></span>`
-      : `<span>${esc(M.fmtDate(m.date))}</span><span>${playoff ? (round.playoffStage === 'finals' ? `Championship series · Best of ${bestOf}` : `Playoff · Best of ${bestOf} · winner advances`) : `Best of ${bestOf}`}</span>`;
+      : hideDate
+        ? `<span>${playoff ? (round.playoffStage === 'finals' ? `Championship series · Best of ${bestOf}` : `Playoff · Best of ${bestOf} · winner advances`) : `Best of ${bestOf}`}</span>`
+        : `<span>${esc(M.fmtDate(m.date))}</span><span>${playoff ? (round.playoffStage === 'finals' ? `Championship series · Best of ${bestOf}` : `Playoff · Best of ${bestOf} · winner advances`) : `Best of ${bestOf}`}</span>`;
     // who scored, one line per team, from the goal log
     const tally = side => {
       const T = new Map(), add = (p, k) => { if (!D.P[p]) return; const r = T.get(p) || { g: 0, a: 0 }; r[k]++; T.set(p, r); };
@@ -521,7 +527,7 @@
     const la = line(A, tally('a')), lb = line(B, tally('b'));
     const scoring = la || lb ? `<div class="sb-pl">${la}${lb}</div>` : '';
     return `<article class="sb bo${bestOf}${st.started ? '' : ' up'}" aria-label="${esc(A ? A.name : '')} against ${esc(B ? B.name : '')}">
-      <div class="sb-head"><span>${esc(round ? round.name : M.fmtDate(m.date))}</span><span class="st ${s.cls}">${esc(s.label)}</span></div>
+      <div class="sb-head"><span>${esc(round ? round.name : hideDate && !st.decided ? 'Upcoming' : M.fmtDate(m.date))}</span><span class="st ${s.cls}">${esc(s.label)}</span></div>
       <div class="sb-cols" aria-hidden="true"><span></span><span></span>${Array.from({ length: bestOf }, (_, i) => `<span>G${i + 1}</span>`).join('')}<span>Series</span></div>
       ${row(A, 'a')}${row(B, 'b')}
       ${scoring}<div class="sb-foot">${foot}</div></article>`;

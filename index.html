@@ -31,6 +31,16 @@
     <div><b id="fActivePlayers" class="num">0</b><small>Active players</small></div>
     <div><b id="fGoals" class="num">0</b><small>Goals tracked</small></div>
   </div>
+  <section class="home-countdown" id="nextMatchCountdown" aria-label="Next match countdown" hidden>
+    <h2>Next Match In</h2>
+    <div class="home-countdown-clock" role="timer" aria-label="Time remaining until next match" aria-live="off">
+      <div><strong id="countdownDays">00</strong><small>Days</small></div>
+      <div><strong id="countdownHours">00</strong><small>Hours</small></div>
+      <div><strong id="countdownMinutes">00</strong><small>Mins</small></div>
+      <div><strong id="countdownSeconds">00</strong><small>Secs</small></div>
+    </div>
+    <p id="nextMatchTeams"></p>
+  </section>
   <span class="season-lights home-title-lights" aria-hidden="true">
     <svg viewBox="0 0 849 40" preserveAspectRatio="none" focusable="false">
       <path class="season-light-wire" d="M0 6 C35 6 35 11 70 11 S105 6 140 6 S175 11 210 11 S245 6 280 6 S315 11 350 11 S385 6 420 6 S455 11 490 11 S525 6 560 6 S595 11 630 11 S665 6 700 6 S735 11 770 11 S805 6 840 6 L849 6"/>
@@ -141,6 +151,8 @@
   const seasonTwoActive = D.site.activeSeason === 'season2';
   const activeData = seasonTwoActive ? {
     ...D,
+    seasonKey: 'season2',
+    T: D.T2,
     rounds: D.season2Rounds,
     matches: D.season2Matches,
     R: Object.fromEntries(D.season2Rounds.map(round => [round.id, round])),
@@ -158,6 +170,33 @@
     return total + (Number(stats && stats.goals) || 0);
   }, 0);
 
+  const countdown = $('nextMatchCountdown');
+  const countdownValue = (id, value) => { $(id).textContent = String(value).padStart(2, '0'); };
+  const updateNextMatchCountdown = () => {
+    const now = new Date();
+    const nextMatch = activeData.matches
+      .filter(match => !MHL.played(match, activeData))
+      .map(match => ({ match, date: MHL.parseDate(match.date) }))
+      .filter(item => item.date && item.date > now)
+      .sort((a, b) => a.date - b.date)[0];
+    if (!nextMatch) {
+      countdown.hidden = true;
+      return;
+    }
+
+    const remaining = nextMatch.date.getTime() - now.getTime();
+    const totalSeconds = Math.floor(remaining / 1000);
+    countdownValue('countdownDays', Math.floor(totalSeconds / 86400));
+    countdownValue('countdownHours', Math.floor((totalSeconds % 86400) / 3600));
+    countdownValue('countdownMinutes', Math.floor((totalSeconds % 3600) / 60));
+    countdownValue('countdownSeconds', totalSeconds % 60);
+    const A = activeData.T[nextMatch.match.a], B = activeData.T[nextMatch.match.b];
+    $('nextMatchTeams').textContent = `${A ? A.name : 'Unknown team'} vs ${B ? B.name : 'Unknown team'}`;
+    countdown.hidden = false;
+  };
+  updateNextMatchCountdown();
+  setInterval(updateNextMatchCountdown, 1000);
+
   // latest results, newest first
   const done = activeData.matches.filter(m => MHL.played(m, activeData)).sort(MHL.byDate).reverse().slice(0, 12);
   if (done.length) {
@@ -172,7 +211,7 @@
   }
 
   const next = activeData.matches.filter(m => !MHL.played(m, activeData)).sort(MHL.byDate).slice(0, 4);
-  $('next').innerHTML = next.length ? `<div class="sbs">${next.map(m => MHL.scoreboard(m, activeData)).join('')}</div>`
+  $('next').innerHTML = next.length ? `<div class="sbs">${next.map(m => MHL.scoreboard(m, activeData, { hideDate: true })).join('')}</div>`
     : MHL.empty('No matches scheduled', done.length ? 'Every series so far is finished. New fixtures appear here.' : 'Fixtures appear here once they are added.');
 
   const post = [...D.news].sort((x, y) => (y.pinned - x.pinned) || y.date.localeCompare(x.date))[0];
