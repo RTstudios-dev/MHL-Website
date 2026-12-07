@@ -185,7 +185,9 @@
   };
   const stats = [
     'Goals', 'Volley Goals', 'Assists', 'Saves', 'Wins', 'Losses', 'Stick Saves', 'Body Saves',
-    'Passes', 'Games Played', 'Shots', 'Goal Percentage', 'Goalie Games', 'Skater Games',
+    'Passes', 'Games Played', 'Shots', 'Game-Winning Goals', 'Goals Against', 'Blocked Shots',
+    'Hits', 'Takeaways', 'Giveaways', 'Faceoffs Won', 'Time on Ice', 'Distance Skated',
+    'Goal Percentage', 'Goalie Games', 'Skater Games',
     'Save Percentage', 'Games Scored In',
     '3-Goal Games', '5-Goal Games', '10-Goal Games',
     'Games With 100% Goal Percentage',
@@ -413,9 +415,13 @@
     if (activeCategory === 'stats') {
       inventoryHelp.textContent = 'Select up to three stats. Click a selected box to remove it; with three selected, choose one on the banner to replace.';
       const config = window.MHLPlayerBanner.ensureConfig(signup);
-      stats.forEach(stat => {
+      const availableStats = stats.filter(stat =>
+        signup.donationsStatEnabled || stat !== 'Donations');
+      availableStats.forEach(stat => {
         const selected = config.equippedStats.includes(stat);
-        const full = config.equippedStats.length >= 3;
+        const visibleEquippedStats = config.equippedStats.filter(item =>
+          signup.donationsStatEnabled || item !== 'Donations');
+        const full = visibleEquippedStats.length >= 3;
         const option = document.createElement('button');
         option.type = 'button';
         option.className = 'banner-stat-option';
@@ -426,9 +432,14 @@
             setTargetMode({ category: 'stats', stat });
             return;
           }
-          config.equippedStats = selected
-            ? config.equippedStats.filter(item => item !== stat)
-            : [...config.equippedStats, stat];
+          if (selected) {
+            config.equippedStats = config.equippedStats.filter(item => item !== stat);
+          } else {
+            const hiddenStatIndex = config.equippedStats.findIndex(item =>
+              !signup.donationsStatEnabled && item === 'Donations');
+            if (hiddenStatIndex >= 0) config.equippedStats[hiddenStatIndex] = stat;
+            else config.equippedStats = [...config.equippedStats, stat];
+          }
           markDirty();
           renderBanner();
           renderInventory();

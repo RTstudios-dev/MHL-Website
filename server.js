@@ -1434,6 +1434,12 @@ const BADGE_REQUIREMENT_KEYS = [
   'gamesWith10Saves', 'gamesWith20Saves', 'gamesWith30Saves',
 ];
 const statRequirementValue = (key, value) => {
+  if (key === 'timeOnIce' || key === 'distanceSkated') {
+    const measurement = Number(value);
+    return Number.isFinite(measurement) && measurement >= 0
+      ? Math.min(Math.round(measurement * 100) / 100, Number.MAX_SAFE_INTEGER)
+      : 0;
+  }
   if (key !== 'donations') return num(value, Number.MAX_SAFE_INTEGER);
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0
@@ -1947,6 +1953,8 @@ const signupSteamId = signup => {
 const emptyTrackedStats = () => ({
   goals: 0, volleyGoals: 0, assists: 0, saves: 0, wins: 0, losses: 0,
   stickSaves: 0, bodySaves: 0, passes: 0, gamesPlayed: 0, shots: 0,
+  gameWinningGoals: 0, goalsAgainst: 0, blockedShots: 0, hits: 0, takeaways: 0,
+  giveaways: 0, faceoffs: 0, timeOnIce: 0, distanceSkated: 0,
   goalieGames: 0, skaterGames: 0, gamesWith100PercentGoalPercentage: 0,
   savePercentageTotalBasisPoints: 0, savePercentageGames: 0,
   gamesScoredIn: 0, gamesWith3Goals: 0, gamesWith5Goals: 0, gamesWith10Goals: 0,
@@ -2098,6 +2106,14 @@ const ensureTrackedStatsGame = (data, report) => {
 };
 const increaseTrackedStat = (value, amount = 1) =>
   Math.min(Number.MAX_SAFE_INTEGER, num(value, Number.MAX_SAFE_INTEGER) + amount);
+const trackedStatValue = (key, value) => {
+  if (key !== 'timeOnIce' && key !== 'distanceSkated')
+    return num(value, Number.MAX_SAFE_INTEGER);
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0
+    ? Math.min(Number.MAX_SAFE_INTEGER, number)
+    : 0;
+};
 const trackedStatsFor = (data, signupId, seasonTwo = false) => {
   const statsBySignup = seasonTwo ? data.season2PlayerStats : data.playerStats;
   const raw = statsBySignup && Object.prototype.hasOwnProperty.call(statsBySignup, signupId)
@@ -2105,6 +2121,12 @@ const trackedStatsFor = (data, signupId, seasonTwo = false) => {
     : null;
   const goals = num(raw && raw.goals, Number.MAX_SAFE_INTEGER);
   const shots = num(raw && raw.shots, Number.MAX_SAFE_INTEGER);
+  const measurement = key => {
+    const value = Number(raw && raw[key]);
+    return Number.isFinite(value) && value >= 0
+      ? Math.min(Number.MAX_SAFE_INTEGER, value)
+      : 0;
+  };
   return {
     goals,
     volleyGoals: num(raw && raw.volleyGoals, Number.MAX_SAFE_INTEGER),
@@ -2117,6 +2139,15 @@ const trackedStatsFor = (data, signupId, seasonTwo = false) => {
     passes: num(raw && raw.passes, Number.MAX_SAFE_INTEGER),
     gamesPlayed: num(raw && raw.gamesPlayed, Number.MAX_SAFE_INTEGER),
     shots,
+    gameWinningGoals: num(raw && raw.gameWinningGoals, Number.MAX_SAFE_INTEGER),
+    goalsAgainst: num(raw && raw.goalsAgainst, Number.MAX_SAFE_INTEGER),
+    blockedShots: num(raw && raw.blockedShots, Number.MAX_SAFE_INTEGER),
+    hits: num(raw && raw.hits, Number.MAX_SAFE_INTEGER),
+    takeaways: num(raw && raw.takeaways, Number.MAX_SAFE_INTEGER),
+    giveaways: num(raw && raw.giveaways, Number.MAX_SAFE_INTEGER),
+    faceoffs: num(raw && raw.faceoffs, Number.MAX_SAFE_INTEGER),
+    timeOnIce: measurement('timeOnIce'),
+    distanceSkated: measurement('distanceSkated'),
     goalPercentage: shots ? goals / shots * 100 : 0,
     goalieGames: num(raw && raw.goalieGames, Number.MAX_SAFE_INTEGER),
     skaterGames: num(raw && raw.skaterGames, Number.MAX_SAFE_INTEGER),
@@ -2360,6 +2391,15 @@ const statRequirementsMet = (data, signup, requirements, requireAllStats) => {
     passes: stats.passes,
     gamesPlayed: stats.gamesPlayed,
     shots: stats.shots,
+    gameWinningGoals: stats.gameWinningGoals,
+    goalsAgainst: stats.goalsAgainst,
+    blockedShots: stats.blockedShots,
+    hits: stats.hits,
+    takeaways: stats.takeaways,
+    giveaways: stats.giveaways,
+    faceoffs: stats.faceoffs,
+    timeOnIce: stats.timeOnIce,
+    distanceSkated: stats.distanceSkated,
     goalPercentage: stats.goalPercentage,
     savePercentage: stats.savePercentageGames
       ? stats.savePercentageTotalBasisPoints / stats.savePercentageGames / 100
@@ -2497,6 +2537,15 @@ const bannerStatRankings = (data, currentSignup) => {
       Passes: stats.passes,
       'Games Played': stats.gamesPlayed,
       Shots: stats.shots,
+      'Game-Winning Goals': stats.gameWinningGoals,
+      'Goals Against': stats.goalsAgainst,
+      'Blocked Shots': stats.blockedShots,
+      Hits: stats.hits,
+      Takeaways: stats.takeaways,
+      Giveaways: stats.giveaways,
+      'Faceoffs Won': stats.faceoffs,
+      'Time on Ice': stats.timeOnIce,
+      'Distance Skated': stats.distanceSkated,
       'Goal Percentage': stats.goalPercentage,
       'Goalie Games': stats.goalieGames,
       'Skater Games': stats.skaterGames,
@@ -2523,7 +2572,9 @@ const bannerStatRankings = (data, currentSignup) => {
   };
   const statNames = [
     'Goals', 'Volley Goals', 'Assists', 'Saves', 'Wins', 'Losses', 'Stick Saves', 'Body Saves',
-    'Passes', 'Games Played', 'Shots', 'Goal Percentage', 'Goalie Games', 'Skater Games',
+    'Passes', 'Games Played', 'Shots', 'Game-Winning Goals', 'Goals Against', 'Blocked Shots',
+    'Hits', 'Takeaways', 'Giveaways', 'Faceoffs Won', 'Time on Ice', 'Distance Skated',
+    'Goal Percentage', 'Goalie Games', 'Skater Games',
     'Save Percentage', 'Games Scored In', 'Donations', 'Games With 100% Goal Percentage',
     '3-Goal Games', '5-Goal Games', '10-Goal Games',
     '100% Save Percentage Games', '10-Save Games', '20-Save Games', '30-Save Games',
@@ -3695,6 +3746,15 @@ const normalizeStatsReports = rawReports => {
         const goalsScored = raw.goalsScored === undefined ? 0 : raw.goalsScored;
         const savesInGame = raw.savesInGame === undefined ? 0 : raw.savesInGame;
         const shotsInGame = raw.shotsInGame === undefined ? 0 : raw.shotsInGame;
+        const gameWinningGoals = raw.gameWinningGoals === undefined ? 0 : raw.gameWinningGoals;
+        const goalsAgainst = raw.goalsAgainst === undefined ? -1 : raw.goalsAgainst;
+        const blockedShots = raw.blockedShots === undefined ? -1 : raw.blockedShots;
+        const hits = raw.hits === undefined ? -1 : raw.hits;
+        const takeaways = raw.takeaways === undefined ? -1 : raw.takeaways;
+        const giveaways = raw.giveaways === undefined ? -1 : raw.giveaways;
+        const faceoffs = raw.faceoffs === undefined ? -1 : raw.faceoffs;
+        const timeOnIce = raw.timeOnIce === undefined ? -1 : raw.timeOnIce;
+        const distanceSkated = raw.distanceSkated === undefined ? -1 : raw.distanceSkated;
         const role = raw.role == null ? '' : raw.role;
         if (!/^\d{17}$/.test(steamId))
           return { error: 'A game summary event has an invalid Steam ID.' };
@@ -3707,11 +3767,24 @@ const normalizeStatsReports = rawReports => {
           return { error: 'A game summary event has an invalid save count.' };
         if (!Number.isSafeInteger(shotsInGame) || shotsInGame < 0 || shotsInGame > 1000)
           return { error: 'A game summary event has an invalid shot count.' };
+        if (!Number.isSafeInteger(gameWinningGoals) || gameWinningGoals < 0 || gameWinningGoals > 1000)
+          return { error: 'A game summary event has an invalid game-winning goal count.' };
+        const optionalCounts = [
+          goalsAgainst, blockedShots, hits, takeaways, giveaways, faceoffs,
+        ];
+        if (optionalCounts.some(value =>
+          !Number.isSafeInteger(value) || value < -1 || value > 1000))
+          return { error: 'A game summary event has an invalid tracked stat count.' };
+        const optionalMeasurements = [timeOnIce, distanceSkated];
+        if (optionalMeasurements.some(value =>
+          !Number.isFinite(value) || value < -1 || value > 1_000_000_000))
+          return { error: 'A game summary event has an invalid tracked stat measurement.' };
         if (role !== '' && role !== 'goalie' && role !== 'skater')
           return { error: 'A game summary event has an invalid role.' };
         events.push({
           eventId, type, steamId, savePercentageBasisPoints, goalsScored, savesInGame,
-          shotsInGame, role,
+          shotsInGame, gameWinningGoals, goalsAgainst, blockedShots, hits, takeaways,
+          giveaways, faceoffs, timeOnIce, distanceSkated, role,
         });
       } else if (type === 'statAdjustment') {
         const steamId = str(raw.steamId, 17);
@@ -3788,9 +3861,12 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
     };
     const increaseForSignup = (signupId, key, amount = 1) => {
       const stats = countsFor(signupId);
-      stats[key] = increaseTrackedStat(stats[key], amount);
+      const increase = value => key === 'timeOnIce' || key === 'distanceSkated'
+        ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Number(value) || 0) + amount)
+        : increaseTrackedStat(value, amount);
+      stats[key] = increase(stats[key]);
       const gameStats = gameStatsFor(signupId);
-      if (gameStats) gameStats[key] = increaseTrackedStat(gameStats[key], amount);
+      if (gameStats) gameStats[key] = increase(gameStats[key]);
     };
     const decreaseForSignup = (signupId, key, amount) => {
       const stats = countsFor(signupId);
@@ -3847,6 +3923,13 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
       } else if (event.type === 'game') {
         const signup = signupBySteamId.get(event.steamId);
         if (signup) {
+          increaseForSignup(signup.id, 'gameWinningGoals', event.gameWinningGoals);
+          for (const key of [
+            'goalsAgainst', 'blockedShots', 'hits', 'takeaways', 'giveaways', 'faceoffs',
+            'timeOnIce', 'distanceSkated',
+          ]) {
+            if (event[key] >= 0) increaseForSignup(signup.id, key, event[key]);
+          }
           increaseForSignup(signup.id, 'gamesPlayed');
           if (event.role === 'goalie')
             increaseForSignup(signup.id, 'goalieGames');
@@ -6776,7 +6859,9 @@ const handleRequest = async (req, res) => {
       const validStatEdits = edits => Object.entries(edits || {}).every(([signupId, stats]) =>
         currentSignupIds.has(signupId) && stats && typeof stats === 'object' && !Array.isArray(stats) &&
         Object.keys(stats).every(key => TRACKED_STAT_KEYS.has(key)) &&
-        Object.values(stats).every(value => Number.isSafeInteger(value) && value >= 0));
+        Object.entries(stats).every(([key, value]) => key === 'timeOnIce' || key === 'distanceSkated'
+          ? Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER
+          : Number.isSafeInteger(value) && value >= 0));
       if (!validStatEdits(trackedStatsEdits) || !validStatEdits(season2TrackedStatsEdits)) {
         return send(res, 400, { error: 'Tracked stat edits are invalid.' });
       }
@@ -6797,7 +6882,9 @@ const handleRequest = async (req, res) => {
               Array.isArray(game.playerStats[signupId]) ||
               !stats || typeof stats !== 'object' || Array.isArray(stats) ||
               Object.keys(stats).some(key => !TRACKED_STAT_KEYS.has(key)) ||
-              Object.values(stats).some(value => !Number.isSafeInteger(value) || value < 0)) {
+              Object.entries(stats).some(([key, value]) => key === 'timeOnIce' || key === 'distanceSkated'
+                ? !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER
+                : !Number.isSafeInteger(value) || value < 0)) {
             return send(res, 400, { error: 'Tracked game stat edits are invalid.' });
           }
         }
@@ -6815,8 +6902,8 @@ const handleRequest = async (req, res) => {
               delete currentStats.goalPercentage;
               delete currentStats.donations;
               for (const [key, value] of Object.entries(stats)) {
-                const previousValue = num(previousGameStats[key], Number.MAX_SAFE_INTEGER);
-                const currentValue = num(currentStats[key], Number.MAX_SAFE_INTEGER);
+                const previousValue = trackedStatValue(key, previousGameStats[key]);
+                const currentValue = trackedStatValue(key, currentStats[key]);
                 const difference = value - previousValue;
                 currentStats[key] = difference >= 0
                   ? Math.min(Number.MAX_SAFE_INTEGER, currentValue + difference)

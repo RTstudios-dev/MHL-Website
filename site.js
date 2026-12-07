@@ -34,6 +34,8 @@
           ['Losses', count('losses')],
           ['Assists', assists],
           ['Assists per game', perGame(assists)],
+          ['Time on ice', count('timeOnIce').toFixed(2)],
+          ['Distance skated', count('distanceSkated').toFixed(2)],
         ],
       },
       {
@@ -41,6 +43,13 @@
         items: [
           ['Goals', goals],
           ['Volley goals', count('volleyGoals')],
+          ['Game-winning goals', count('gameWinningGoals')],
+          ['Goals against', count('goalsAgainst')],
+          ['Blocked shots', count('blockedShots')],
+          ['Hits', count('hits')],
+          ['Takeaways', count('takeaways')],
+          ['Giveaways', count('giveaways')],
+          ['Faceoffs won', count('faceoffs')],
           ['Passes', count('passes')],
           ['Shots', count('shots')],
           ['Goal %', `${(count('shots') ? goals / count('shots') * 100 : 0).toFixed(1)}%`],
@@ -174,9 +183,9 @@
       notificationsEnabled = false;
       stopNotificationAnimation();
       steamLoginButton.classList.remove('is-profile');
-      steamLoginButton.innerHTML = '<img class="header-service-logo" src="/steam-logo.png" alt="">';
-      steamLoginButton.setAttribute('aria-label', 'Steam login and player profile');
-      steamLoginButton.removeAttribute('title');
+      steamLoginButton.innerHTML = '<span class="steam-login-label">Sign in</span><img class="header-service-logo" src="/steam-logo.png" alt="">';
+      steamLoginButton.setAttribute('aria-label', 'Sign in with Steam');
+      steamLoginButton.title = 'Sign in with Steam';
       document.getElementById('playerNotifications').hidden = true;
       return;
     }
@@ -358,7 +367,7 @@
         <span class="top-brand-title"><span>Miniature</span><span>Hockey League</span></span>
       </a>
       <nav class="top-nav" aria-label="Main">${NAV.map(([h, t]) => `<a href="${h}"${cur(h)}>${t}</a>`).join('')}</nav>
-      <div class="top-actions"><a class="btn top-signup" href="/sign-up">Sign Up for season 2</a><span id="discordSlot"></span>
+      <div class="top-actions"><a class="btn top-signup" href="/sign-up">S2 Sign Up</a><span id="discordSlot"></span>
         <span class="player-identity" id="playerIdentity" hidden>
           <span class="player-tier-badge" id="playerTierBadge" hidden></span>
         </span>
@@ -389,8 +398,9 @@
     steamLoginButton = document.createElement('a');
     steamLoginButton.className = 'header-icon-link steam-login-top';
     steamLoginButton.href = '/player-login';
-    steamLoginButton.innerHTML = '<img class="header-service-logo" src="/steam-logo.png" alt="">';
-    steamLoginButton.setAttribute('aria-label', 'Steam login and player profile');
+    steamLoginButton.innerHTML = '<span class="steam-login-label">Sign in</span><img class="header-service-logo" src="/steam-logo.png" alt="">';
+    steamLoginButton.setAttribute('aria-label', 'Sign in with Steam');
+    steamLoginButton.title = 'Sign in with Steam';
     document.querySelector('.top-actions').appendChild(steamLoginButton);
     M.refreshPlayerButton().catch(error => console.error('Could not update the Steam profile button:', error));
     M.refreshMhlProPanelLink().catch(error => console.error('Could not check MHL Pro Panel access:', error));

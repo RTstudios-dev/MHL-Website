@@ -83,7 +83,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-nav a:hover,.top-nav a[aria-current=page]{color:var(--gold)}
 .top-nav a[aria-current=page]::after{position:absolute;top:calc(100% + 2px);right:0;left:0;height:2px;background:var(--gold);content:""}
 .top-actions{grid-column:3;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap;min-width:max-content}
-.top-actions .top-signup{background:var(--gold);color:var(--on-gold)}
+.top-actions .top-signup{min-width:0;flex:0 1 auto;padding-right:12px;padding-left:12px;background:var(--gold);color:var(--on-gold)}
 .top-actions .top-signup[hidden]{display:none}
 .top-actions .top-signup:hover{background:var(--gold-hi);color:var(--on-gold)}
 .player-identity{display:flex;align-items:center;gap:9px;min-width:0;max-width:min(380px,34vw)}
@@ -148,6 +148,10 @@ footer.foot{margin-top:96px;padding-top:22px;border-top:1px solid var(--line);fo
 .btn.line{color:var(--ink);border-color:var(--line)}
 .btn.line:hover{background:var(--hover);color:var(--ink);border-color:var(--muted)}
 .steam-login-top{text-transform:none;letter-spacing:.06em}
+.steam-login-top:not(.is-profile){width:auto;height:46px;min-height:46px;gap:8px;padding:0 14px;border:2px solid var(--muted);border-radius:999px;background:transparent;color:var(--muted)}
+.steam-login-top:not(.is-profile):hover{border-color:var(--muted);background:var(--gold);color:var(--muted);opacity:1}
+.steam-login-top:not(.is-profile) .header-service-logo{width:23px;height:23px;flex:none}
+.steam-login-label{font-size:12px;font-weight:600;letter-spacing:.08em;line-height:1;text-transform:uppercase}
 .steam-login-top.is-profile{width:50px;height:50px;padding:0;border-radius:50%;overflow:hidden;background:var(--paper)}
 .steam-login-top.is-profile img{width:100%;height:100%;object-fit:cover}
 .steam-login-top.is-profile span{display:grid;place-items:center;width:100%;height:100%;font-size:20px;color:var(--gold)}
@@ -646,6 +650,9 @@ dialog.prompt-dialog::backdrop{background:#000b}
   .player-identity{max-width:52vw;gap:6px}
   .player-tier-badge{min-height:24px;padding:0 7px;font-size:8px;letter-spacing:.06em}
   .header-icon-link{width:36px;height:36px;padding:2px}
+  .steam-login-top:not(.is-profile){height:36px;min-height:36px;gap:6px;padding:0 9px}
+  .steam-login-top:not(.is-profile) .header-service-logo{width:20px;height:20px}
+  .steam-login-label{font-size:9px}
   .steam-login-top.is-profile{width:36px;height:36px;min-height:36px;padding:0}
   .top-nav{grid-column:1/-1;grid-row:2}
   .top-nav{gap:18px}

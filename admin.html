@@ -364,6 +364,15 @@ const MHLA = (() => {
     { key: 'passes', label: 'Passes' },
     { key: 'gamesPlayed', label: 'Games played' },
     { key: 'shots', label: 'Shots' },
+    { key: 'gameWinningGoals', label: 'Game-winning goals' },
+    { key: 'goalsAgainst', label: 'Goals against' },
+    { key: 'blockedShots', label: 'Blocked shots' },
+    { key: 'hits', label: 'Hits' },
+    { key: 'takeaways', label: 'Takeaways' },
+    { key: 'giveaways', label: 'Giveaways' },
+    { key: 'faceoffs', label: 'Faceoffs won' },
+    { key: 'timeOnIce', label: 'Time on ice' },
+    { key: 'distanceSkated', label: 'Distance skated' },
     { key: 'goalPercentage', label: 'Goal percentage' },
     { key: 'savePercentage', label: 'Save percentage' },
     { key: 'goalieGames', label: 'Goalie games' },
@@ -398,6 +407,7 @@ const MHLA = (() => {
         || { key, label: key };
       const percentage = key === 'goalPercentage' || key === 'savePercentage';
       const currency = key === 'donations';
+      const measurement = key === 'timeOnIce' || key === 'distanceSkated';
       return h('div', { class: 'badge-requirement-row' },
         h('label', { class: 'f' }, 'Requirement',
           h('select', {
@@ -416,13 +426,13 @@ const MHLA = (() => {
           type: 'number',
           min: 0,
           max: percentage ? 100 : 1000000,
-          step: percentage ? 0.1 : currency ? 0.01 : 1,
+          step: percentage ? 0.1 : currency || measurement ? 0.01 : 1,
           value: currency ? Number(requirements[key] || 0).toFixed(2) : requirements[key] || 0,
           oninput: event => {
             const value = Number(event.target.value);
             if (!Number.isFinite(value) || value < 0 ||
                 value > (percentage ? 100 : 1000000)) return;
-            requirements[key] = percentage || currency ? value : Math.floor(value);
+            requirements[key] = percentage || currency || measurement ? value : Math.floor(value);
             onChange();
           },
         })),
@@ -1972,12 +1982,15 @@ const MHLA = (() => {
       const shots = Number(stats.shots) || 0;
       const goalPercentage = shots ? goals / shots * 100 : 0;
       const countInput = stat => field(stat.label, h('input', {
-        type: 'number', min: 0, max: Number.MAX_SAFE_INTEGER, step: 1,
+        type: 'number', min: 0, max: Number.MAX_SAFE_INTEGER,
+        step: stat.key === 'timeOnIce' || stat.key === 'distanceSkated' ? 0.01 : 1,
         'aria-label': `${stat.label} in this match`,
         value: stats[stat.key] || 0,
         oninput: event => {
           const value = Number(event.target.value);
-          if (!Number.isSafeInteger(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return;
+          if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER ||
+              (stat.key !== 'timeOnIce' && stat.key !== 'distanceSkated' &&
+                !Number.isSafeInteger(value))) return;
           editGameStat(game, signupId, stat.key, value);
         },
       }));
@@ -2306,12 +2319,16 @@ const MHLA = (() => {
         return h('td', {}, formatDonations.format(Number(stats.donations) || 0));
       }
       return h('td', {}, h('input', {
-        type: 'number', min: 0, max: Number.MAX_SAFE_INTEGER, step: 1, class: 'n',
+        type: 'number', min: 0, max: Number.MAX_SAFE_INTEGER,
+        step: selectedStat.key === 'timeOnIce' || selectedStat.key === 'distanceSkated' ? 0.01 : 1,
+        class: 'n',
         'aria-label': `${selectedStat.label} for ${signup.name}`,
         value: stats[selectedStat.key] || 0,
         oninput: event => {
           const value = Number(event.target.value);
-          if (!Number.isSafeInteger(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return;
+          if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER ||
+              (selectedStat.key !== 'timeOnIce' && selectedStat.key !== 'distanceSkated' &&
+                !Number.isSafeInteger(value))) return;
           stats[selectedStat.key] = value;
           const edits = selectedStatsSource === 'season2'
             ? season2TrackedStatsEdits

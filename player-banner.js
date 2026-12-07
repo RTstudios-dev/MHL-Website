@@ -360,7 +360,12 @@
         Goals: stats.goals, 'Volley Goals': stats.volleyGoals, Assists: stats.assists, Saves: stats.saves,
         Wins: stats.wins, Losses: stats.losses, 'Stick Saves': stats.stickSaves,
         'Body Saves': stats.bodySaves, Passes: stats.passes, 'Games Played': stats.gamesPlayed,
-        Shots: stats.shots, 'Goalie Games': stats.goalieGames, 'Skater Games': stats.skaterGames,
+        Shots: stats.shots, 'Game-Winning Goals': stats.gameWinningGoals,
+        'Goals Against': stats.goalsAgainst, 'Blocked Shots': stats.blockedShots,
+        Hits: stats.hits, Takeaways: stats.takeaways, Giveaways: stats.giveaways,
+        'Faceoffs Won': stats.faceoffs, 'Time on Ice': stats.timeOnIce,
+        'Distance Skated': stats.distanceSkated,
+        'Goalie Games': stats.goalieGames, 'Skater Games': stats.skaterGames,
         'Games Scored In': stats.gamesScoredIn, '3-Goal Games': stats.gamesWith3Goals,
         '5-Goal Games': stats.gamesWith5Goals, '10-Goal Games': stats.gamesWith10Goals,
         'Games With 100% Goal Percentage': stats.gamesWith100PercentGoalPercentage,
@@ -368,6 +373,8 @@
         '10-Save Games': stats.gamesWith10Saves, '20-Save Games': stats.gamesWith20Saves,
         '30-Save Games': stats.gamesWith30Saves,
       };
+      if (stat === 'Time on Ice' || stat === 'Distance Skated')
+        return (Number(values[stat]) || 0).toFixed(2);
       if (Object.prototype.hasOwnProperty.call(values, stat)) return String(Number(values[stat]) || 0);
       if (stat === 'Skater Value' || stat === 'Goalie Value') {
         const amount = Number(stat === 'Goalie Value' ? signup.goalieValue : signup.skaterValue) || 0;
@@ -386,6 +393,7 @@
       return '0';
     };
     config.equippedStats.slice(0, 3).forEach((stat, index) => {
+      if (!signup.donationsStatEnabled && stat === 'Donations') return;
       const labelTransform = transformAt(defaults.statTransforms, index, { x: 50, y: [760, 900, 1040][index], scale: 1 });
       const valueTransform = transformAt(defaults.statValueTransforms, index, { x: 50, y: [803, 943, 1083][index], scale: 1 });
       const target = targeting === 'stats' ? { category: 'stats', slot: index } : null;

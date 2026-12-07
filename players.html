@@ -50,10 +50,19 @@
       <option value="vg">Volley Goals</option>
       <option value="a">Assists</option>
       <option value="s">Saves</option>
+      <option value="gameWinningGoals">Game-winning goals</option>
+      <option value="goalsAgainst">Goals against</option>
       <option value="stickSaves">Stick saves</option>
       <option value="bodySaves">Body saves</option>
       <option value="passes">Passes</option>
       <option value="shots">Shots</option>
+      <option value="blockedShots">Blocked shots</option>
+      <option value="hits">Hits</option>
+      <option value="takeaways">Takeaways</option>
+      <option value="giveaways">Giveaways</option>
+      <option value="faceoffs">Faceoffs won</option>
+      <option value="timeOnIce">Time on ice</option>
+      <option value="distanceSkated">Distance skated</option>
       <option value="goalPercentage">Goal %</option>
       <option value="goalieGames">Goalie games</option>
       <option value="skaterGames">Skater games</option>
@@ -142,10 +151,19 @@
       w: count('wins'),
       l: count('losses'),
       gamesPlayed,
+      gameWinningGoals: count('gameWinningGoals'),
+      goalsAgainst: count('goalsAgainst'),
       stickSaves: count('stickSaves'),
       bodySaves: count('bodySaves'),
       passes: count('passes'),
       shots,
+      blockedShots: count('blockedShots'),
+      hits: count('hits'),
+      takeaways: count('takeaways'),
+      giveaways: count('giveaways'),
+      faceoffs: count('faceoffs'),
+      timeOnIce: count('timeOnIce'),
+      distanceSkated: count('distanceSkated'),
       goalPercentage: shots ? g / shots * 100 : 0,
       goalieGames: count('goalieGames'),
       skaterGames: count('skaterGames'),
@@ -255,6 +273,10 @@
     p: 'Points', gamesPlayed: 'Games played', w: 'Wins', l: 'Losses', g: 'Goals',
     vg: 'Volley goals', a: 'Assists', s: 'Saves', stickSaves: 'Stick saves',
     bodySaves: 'Body saves', passes: 'Passes', shots: 'Shots', goalPercentage: 'Goal %',
+    gameWinningGoals: 'Game-winning goals', goalsAgainst: 'Goals against',
+    blockedShots: 'Blocked shots', hits: 'Hits', takeaways: 'Takeaways',
+    giveaways: 'Giveaways', faceoffs: 'Faceoffs won', timeOnIce: 'Time on ice',
+    distanceSkated: 'Distance skated',
     goalieGames: 'Goalie games', skaterGames: 'Skater games', goalsPerGame: 'Goals per game',
     assistsPerGame: 'Assists per game', savesPerGame: 'Saves per game',
     averageSavePercentagePerGame: 'Average save % per game', gamesScoredIn: 'Games scored in',
@@ -268,6 +290,9 @@
   const SHORT_NAMES = {
     p: 'P', gamesPlayed: 'Games', w: 'W', l: 'L', g: 'G', vg: 'VG', a: 'A', s: 'S',
     stickSaves: 'Stick saves', bodySaves: 'Body saves', passes: 'Passes', shots: 'Shots',
+    gameWinningGoals: 'GWG', goalsAgainst: 'GA', blockedShots: 'Blocked shots',
+    hits: 'Hits', takeaways: 'Takeaways', giveaways: 'Giveaways', faceoffs: 'Faceoffs won',
+    timeOnIce: 'Time on ice', distanceSkated: 'Distance skated',
     goalPercentage: 'Goal %', goalieGames: 'Goalie games', skaterGames: 'Skater games',
     goalsPerGame: 'Goals/game', assistsPerGame: 'Assists/game', savesPerGame: 'Saves/game',
     averageSavePercentagePerGame: 'Avg save %/game', gamesScoredIn: 'Games scored in',
@@ -314,6 +339,8 @@
     if (metric === 'averageSavePercentagePerGame' && player[metric] == null) return '—';
     if (metric === 'goalPercentage' || metric === 'averageSavePercentagePerGame')
       return `${value.toFixed(1)}%`;
+    if (metric === 'timeOnIce' || metric === 'distanceSkated')
+      return value.toFixed(2);
     if (['goalsPerGame', 'assistsPerGame', 'savesPerGame'].includes(metric))
       return value.toFixed(2);
     if (metric === 'donations') return donationFormat.format(value);
