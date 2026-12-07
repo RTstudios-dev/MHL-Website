@@ -1830,6 +1830,7 @@ const playerBannerPosesFor = (data, signup) => (data.bannerPoses || []).map(pose
 }));
 const playerBannerSignupPayload = (data, signup) => {
   const stats = trackedStatsFor(data, signup.id);
+  const season2Stats = trackedStatsFor(data, signup.id, true);
   const team = data.season2Teams.find(item => item.id === signup.team);
   const values = signupValues(signup);
   const bannerConfig = playerBannerConfigFor(data, signup);
@@ -1839,7 +1840,10 @@ const playerBannerSignupPayload = (data, signup) => {
     europeanLeagueAcknowledgement: signup.europeanLeagueAcknowledgement === true,
     photo: signup.photo, cardArtwork: signup.cardArtwork || '', team: signup.team, teamName: team ? team.name : '',
     value: signup.position === 'Goalie' ? values.goalieValue : values.skaterValue,
-    points: configuredPointsFor(data, signup, stats), trackedStats: publicTrackedStats(stats),
+    points: configuredPointsFor(data, signup, stats),
+    trackedStats: publicTrackedStats(stats),
+    season2Points: configuredPointsFor(data, signup, season2Stats),
+    season2TrackedStats: publicTrackedStats(season2Stats),
     donationsStatEnabled: DONATIONS_STAT_ENABLED,
     badgeSlots: equippedBadgeSlotsFor(data, signup),
     badges: badgeCollectionFor(data, signup),
@@ -4954,6 +4958,10 @@ const handleRequest = async (req, res) => {
       const data = readData();
       const player = playerSession(req);
       const signup = player && signupForPlayer(data, player);
+      const tierKey = !signup ? '' :
+        isInPlayerGroup(data, signup, 'mhl-pro-elite') ? 'elite' :
+          isInPlayerGroup(data, signup, 'mhl-pro-deluxe') ? 'deluxe' :
+            isInPlayerGroup(data, signup, 'mhl-pro') ? 'pro' : 'free';
       const membership = player && data.mhlPro.members.find(item =>
         item.steamId === player.steamId &&
         ['active', 'trialing', 'past_due', 'incomplete', 'unpaid'].includes(item.status));
@@ -4976,6 +4984,7 @@ const handleRequest = async (req, res) => {
           signedIn: !!player,
           linkedSignup: !!signup,
           displayName: signup ? signup.name : '',
+          tierKey,
         },
         membership: membership ? {
           tierKey: membership.tierKey,

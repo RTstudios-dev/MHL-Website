@@ -86,18 +86,20 @@
     <p>In-Game Player Banners, Automated Stat Tracking, Fully customisable</p>
   </a>
 </section>
-<dialog class="home-player-dialog" id="homePlayerDialog" aria-labelledby="homePlayerName">
-  <div class="home-player-dialog-inner">
-    <button class="home-player-dialog-close" id="homePlayerDialogClose" type="button" aria-label="Close player details">×</button>
-    <header class="home-player-dialog-header">
-      <div>
-        <h2 id="homePlayerName"></h2>
-        <p id="homePlayerPosition"></p>
-      </div>
+<section class="home-player-profile" id="homePlayerProfile" aria-labelledby="homePlayerName" hidden>
+  <header class="player-profile-page-header">
+    <div>
+      <h2 id="homePlayerName"></h2>
+      <p id="homePlayerPosition"></p>
+    </div>
+    <div class="player-profile-page-actions">
       <div class="home-player-team" id="homePlayerTeam"></div>
-    </header>
-    <div class="home-player-dialog-body">
-      <section class="home-player-banner-section" aria-labelledby="homePlayerBannerHeading">
+      <button class="btn line" id="homePlayerProfileBack" type="button">Back to search</button>
+    </div>
+  </header>
+  <div class="player-profile-layout">
+    <section class="player-profile-left" aria-labelledby="homePlayerBannerHeading">
+      <div class="player-profile-banner-section">
         <h3 id="homePlayerBannerHeading">Player banner</h3>
         <div class="home-player-banner-viewport" id="homePlayerBannerViewport">
           <div class="home-player-banner-canvas" id="homePlayerBannerCanvas"></div>
@@ -107,11 +109,17 @@
             <small>No custom banner available</small>
           </div>
         </div>
-      </section>
-      <div class="home-player-detail-stats" id="homePlayerDetailStats"></div>
-    </div>
+      </div>
+    </section>
+    <section class="player-profile-right" aria-label="Player statistics">
+      <div class="player-stats-season-switch" role="group" aria-label="Player stats season" id="homePlayerStatSeasons">
+        <button type="button" data-season="pug" aria-pressed="true">Pug Stats</button>
+        <button type="button" data-season="season2" aria-pressed="false">Season 2 Stats</button>
+      </div>
+      <div id="homePlayerDetailStats"></div>
+    </section>
   </div>
-</dialog>
+</section>
 <div class="ticker" id="ticker" aria-label="Latest results" hidden></div>
 <div class="home">
   <div>
@@ -234,7 +242,10 @@
 
   const searchInput = $('homePlayerSearch');
   const searchResults = $('homePlayerSearchResults');
-  const playerDialog = $('homePlayerDialog');
+  const playerProfile = $('homePlayerProfile');
+  const main = $('main');
+  let viewedPlayer = null;
+  let selectedStatsSeason = 'pug';
   const signupById = new Map((D.signups || []).map(signup => [signup.id, signup]));
   const directoryPlayers = activePlayers.map(player => {
     const signup = signupById.get(player.signupId) || null;
@@ -275,10 +286,6 @@
     });
     searchResults.hidden = false;
   };
-  const statPanel = (title, items) => `<section class="home-player-stat-panel">
-    <h3>${esc(title)}</h3>
-    <div class="home-player-stat-grid">${items.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
-  </section>`;
   const valueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   const compactValueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
   const formatValue = raw => {
@@ -288,53 +295,34 @@
       ? compactValueFormat.format(value).replace(/([KMBT])$/, (_, suffix) => suffix.toLowerCase())
       : valueFormat.format(value);
   };
-  const trackedStatItems = (stats, profilePoints = 0) => {
-    const count = key => Number(stats && stats[key]) || 0;
-    const shots = count('shots');
-    const goals = count('goals');
-    const games = count('gamesPlayed');
-    const percentage = `${(shots ? goals / shots * 100 : 0).toFixed(1)}%`;
-    const perGame = value => games ? (value / games).toFixed(2) : '0.00';
-    const savePercentageGames = count('savePercentageGames');
-    const averageSavePercentage = savePercentageGames
-      ? `${(count('savePercentageTotalBasisPoints') / savePercentageGames / 100).toFixed(1)}%`
-      : '—';
-    return [
-      ['Points', profilePoints],
-      ['Games played', games],
-      ['Wins', count('wins')],
-      ['Losses', count('losses')],
-      ['Goals', goals],
-      ['Volley goals', count('volleyGoals')],
-      ['Assists', count('assists')],
-      ['Saves', count('saves')],
-      ['Stick saves', count('stickSaves')],
-      ['Body saves', count('bodySaves')],
-      ['Passes', count('passes')],
-      ['Shots', shots],
-      ['Goal %', percentage],
-      ['Goalie games', count('goalieGames')],
-      ['Skater games', count('skaterGames')],
-      ['Goals per game', perGame(goals)],
-      ['Assists per game', perGame(count('assists'))],
-      ['Saves per game', perGame(count('saves'))],
-      ['Average save % per game', averageSavePercentage],
-      ['Games scored in', count('gamesScoredIn')],
-      ['3+ goal games', count('gamesWith3Goals')],
-      ['5+ goal games', count('gamesWith5Goals')],
-      ['10+ goal games', count('gamesWith10Goals')],
-      ['100% goal % games', count('gamesWith100PercentGoalPercentage')],
-      ['100% save % games', count('gamesWith100PercentSavePercentage')],
-      ['10+ save games', count('gamesWith10Saves')],
-      ['20+ save games', count('gamesWith20Saves')],
-      ['30+ save games', count('gamesWith30Saves')],
-    ];
+  const renderPlayerStats = () => {
+    if (!viewedPlayer) return;
+    const signup = viewedPlayer.signup || {};
+    const position = signup.position || viewedPlayer.displayPosition;
+    const stats = selectedStatsSeason === 'season2'
+      ? viewedPlayer.season2TrackedStats || {}
+      : viewedPlayer.trackedStats || {};
+    const points = selectedStatsSeason === 'pug' && Number.isSafeInteger(signup.points)
+      ? signup.points
+      : MHL.playerPoints(stats, position, D.site.statsPointRequirements);
+    $('homePlayerDetailStats').innerHTML = MHL.playerStatCategories(stats, points, {
+      skaterValue: formatValue(Number(signup.skaterValue ?? signup.value ?? viewedPlayer.skaterValue)),
+      goalieValue: formatValue(Number(signup.goalieValue ?? signup.value ?? viewedPlayer.goalieValue)),
+    });
+  };
+  const selectStatsSeason = season => {
+    selectedStatsSeason = season;
+    $('homePlayerStatSeasons').querySelectorAll('button[data-season]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.season === season));
+    });
+    renderPlayerStats();
   };
   const fitPlayerBanner = () => {
     const viewport = $('homePlayerBannerViewport');
     $('homePlayerBannerCanvas').style.transform = `scale(${viewport.clientWidth / 849})`;
   };
   const showPlayerDetails = player => {
+    viewedPlayer = player;
     const signup = player.signup || {};
     const currentTeam = player.teamInfo;
     const skaterValue = Number(signup.skaterValue ?? signup.value ?? player.skaterValue) || 0;
@@ -345,21 +333,7 @@
     $('homePlayerTeam').innerHTML = currentTeam
       ? `${MHL.badge(currentTeam, 'md')}${MHL.teamLink(currentTeam)}`
       : '<span>No team assigned</span>';
-    const profilePoints = Number.isSafeInteger(signup.points) ? signup.points : 0;
-    const donationTotal = Number(player.trackedStats && player.trackedStats.donations) || 0;
-    const statPanels = [
-      statPanel('Player values', [
-        ['Skater value', formatValue(skaterValue)],
-        ['Goalie value', formatValue(goalieValue)],
-      ]),
-      statPanel('Pug game stats', trackedStatItems(player.trackedStats || {}, profilePoints)),
-      statPanel('Season 2 game stats', trackedStatItems(player.season2TrackedStats || {})),
-    ];
-    if (D.donationsStatEnabled) statPanels.push(statPanel('Supporter stats', [[
-        'Donations',
-        new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(donationTotal),
-      ]]));
-    $('homePlayerDetailStats').innerHTML = statPanels.join('');
+    selectStatsSeason('pug');
 
     const bannerCanvas = $('homePlayerBannerCanvas');
     const bannerFallback = $('homePlayerBannerFallback');
@@ -380,7 +354,7 @@
         bannerConfig: signup.bannerConfig || player.bannerConfig || {},
         bannerDefaults: D.bannerDefaults || {},
         bannerLayers: D.bannerLayers || [],
-        badges: (D.badges || []).map(badge => ({ ...badge, unlocked: true })),
+        badges: player.badges || [],
         backgroundSprites: D.backgroundSprites || [],
         helmetSprites: D.helmetSprites || [],
         torsoSprites: D.torsoSprites || [],
@@ -395,9 +369,11 @@
         bannerPlayer,
       );
     }
-    playerDialog.showModal();
+    playerProfile.hidden = false;
+    main.classList.add('home-player-profile-open');
+    window.scrollTo(0, 0);
     fitPlayerBanner();
-    $('homePlayerDialogClose').focus();
+    $('homePlayerProfileBack').focus();
   };
 
   searchInput.addEventListener('focus', renderPlayerResults);
@@ -413,13 +389,17 @@
   document.addEventListener('click', event => {
     if (!event.target.closest('.home-player-directory')) searchResults.hidden = true;
   });
-  $('homePlayerDialogClose').addEventListener('click', () => playerDialog.close());
-  playerDialog.addEventListener('click', event => {
-    if (event.target === playerDialog) playerDialog.close();
+  $('homePlayerStatSeasons').addEventListener('click', event => {
+    const button = event.target.closest('button[data-season]');
+    if (button) selectStatsSeason(button.dataset.season);
   });
-  playerDialog.addEventListener('close', () => searchInput.focus());
+  $('homePlayerProfileBack').addEventListener('click', () => {
+    playerProfile.hidden = true;
+    main.classList.remove('home-player-profile-open');
+    searchInput.focus();
+  });
   window.addEventListener('resize', () => {
-    if (playerDialog.open) fitPlayerBanner();
+    if (!playerProfile.hidden) fitPlayerBanner();
   });
 })();
 </script>

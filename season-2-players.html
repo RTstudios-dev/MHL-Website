@@ -142,7 +142,6 @@
   <p id="count" class="note" style="margin:0"></p>
   <label for="sort">Sort signups
     <select id="sort">
-      <option value="captains">Potential Captains</option>
       <option value="hours-desc">Highest Hours</option>
       <option value="hours-asc">Lowest Hours</option>
       <option value="value-desc" selected>Highest Value</option>
@@ -338,12 +337,12 @@
     : `<span class="avatar" aria-hidden="true">${MHL.esc((player.name || '?').slice(0, 1).toUpperCase())}</span>`}
     <b>${MHL.esc(player.name)}</b></span></td>
     <td class="l" data-label="Discord Username">${MHL.esc(player.discord)}</td><td data-label="Hours on Puck">${Number(player.hours) || 0}</td>
-    <td data-label="Position">${MHL.esc(player.position || '—')}</td><td data-label="Captain?">${MHL.esc(player.captain || '—')}</td>
+    <td data-label="Position">${MHL.esc(player.position || '—')}</td>
     <td class="l" data-label="Team">${teamDisplay(player)}</td>
     <td class="value-cell" data-label="Skater Value">${formatValue(player.skaterValue ?? player.value)}</td>
     <td class="value-cell" data-label="Goalie Value">${formatValue(player.goalieValue ?? player.value)}</td>`;
   const tableHead = (action, actionLabel = 'Edit entry') => `<thead><tr><th class="l" scope="col">Player</th><th class="l" scope="col">Discord Username</th>
-    <th scope="col">Hours on Puck</th><th scope="col">Position</th><th scope="col">Captain?</th>
+    <th scope="col">Hours on Puck</th><th scope="col">Position</th>
     <th class="l" scope="col">Team</th><th scope="col">Skater Value (€)</th><th scope="col">Goalie Value (€)</th>
     ${action ? `<th scope="col" aria-label="${MHL.esc(actionLabel)}"></th>` : ''}</tr></thead>`;
 
@@ -360,20 +359,18 @@
         ? position === 'goalie' || position === 'flexible'
         : position !== 'goalie');
       const matchesSearch = !query || [
-        player.name, player.discord, player.position, player.captain,
+        player.name, player.discord, player.position,
         (teams.find(team => team.id === player.team) || {}).name,
       ].some(value => String(value || '').toLocaleLowerCase().includes(query));
       return player.id !== ownSignupId && matchesPosition && matchesSearch;
     });
     const byName = (a, b) => a.name.localeCompare(b.name) || a.discord.localeCompare(b.discord);
-    const captainRank = { Yes: 0, Maybe: 1, No: 2 };
     const valueOf = player => signupFilter === 'goalie'
       ? Number(player.goalieValue ?? player.value) || 0
       : signupFilter === 'skater'
         ? Number(player.skaterValue ?? player.value) || 0
         : Math.max(Number(player.skaterValue ?? player.value) || 0, Number(player.goalieValue ?? player.value) || 0);
     const sorters = {
-      captains: (a, b) => captainRank[a.captain] - captainRank[b.captain] || byName(a, b),
       'hours-desc': (a, b) => b.hours - a.hours || byName(a, b),
       'hours-asc': (a, b) => a.hours - b.hours || byName(a, b),
       'value-desc': (a, b) => valueOf(b) - valueOf(a) || byName(a, b),

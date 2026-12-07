@@ -2,6 +2,84 @@
 (function (root) {
   const M = root.MHL = root.MHL || {};
   const esc = M.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  M.playerPoints = (stats = {}, position = '', requirements = {}) => {
+    const requirement = (key, fallback) => {
+      const value = Number(requirements[key]);
+      return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+    };
+    const count = key => Number(stats[key]) || 0;
+    const primary = position === 'Goalie'
+      ? Math.floor(count('saves') / requirement('saves', 2))
+      : Math.floor(count('goals') / requirement('goals', 1));
+    return primary + Math.floor(count('assists') / requirement('assists', 1));
+  };
+  M.playerStatCategories = (stats = {}, points = 0, values = {}) => {
+    const count = key => Number(stats[key]) || 0;
+    const games = count('gamesPlayed');
+    const goals = count('goals');
+    const assists = count('assists');
+    const saves = count('saves');
+    const perGame = value => games ? (value / games).toFixed(2) : '0.00';
+    const savePercentageGames = count('savePercentageGames');
+    const averageSavePercentage = savePercentageGames
+      ? `${(count('savePercentageTotalBasisPoints') / savePercentageGames / 100).toFixed(1)}%`
+      : '—';
+    const categories = [
+      {
+        title: 'Universal',
+        items: [
+          ['Points', points],
+          ['Games played', games],
+          ['Wins', count('wins')],
+          ['Losses', count('losses')],
+          ['Assists', assists],
+          ['Assists per game', perGame(assists)],
+        ],
+      },
+      {
+        title: 'Skater',
+        items: [
+          ['Goals', goals],
+          ['Volley goals', count('volleyGoals')],
+          ['Passes', count('passes')],
+          ['Shots', count('shots')],
+          ['Goal %', `${(count('shots') ? goals / count('shots') * 100 : 0).toFixed(1)}%`],
+          ['Skater games', count('skaterGames')],
+          ['Goals per game', perGame(goals)],
+          ['Games scored in', count('gamesScoredIn')],
+          ['3+ goal games', count('gamesWith3Goals')],
+          ['5+ goal games', count('gamesWith5Goals')],
+          ['10+ goal games', count('gamesWith10Goals')],
+          ['100% goal % games', count('gamesWith100PercentGoalPercentage')],
+          ...(values.skaterValue ? [['Value', values.skaterValue]] : []),
+        ],
+      },
+      {
+        title: 'Goalie',
+        items: [
+          ['Saves', saves],
+          ['Stick saves', count('stickSaves')],
+          ['Body saves', count('bodySaves')],
+          ['Goalie games', count('goalieGames')],
+          ['Saves per game', perGame(saves)],
+          ['Average save % per game', averageSavePercentage],
+          ['100% save % games', count('gamesWith100PercentSavePercentage')],
+          ['10+ save games', count('gamesWith10Saves')],
+          ['20+ save games', count('gamesWith20Saves')],
+          ['30+ save games', count('gamesWith30Saves')],
+          ...(values.goalieValue ? [['Value', values.goalieValue]] : []),
+        ],
+      },
+    ];
+    return `<div class="player-profile-stat-categories">${categories.map(category => `
+      <section class="player-profile-stat-category">
+        <h3>${esc(category.title)}</h3>
+        <div class="player-profile-stat-grid">${category.items.map(([label, value]) => `
+          <div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
+        </div>
+      </section>`).join('')}
+    </div>`;
+  };
 
   const NAV = [
     ['/', 'Home'], ['/league', 'League'], ['/players', 'Player Stats'], ['/news', 'News'], ['/rules', 'Rules'],
