@@ -13,6 +13,7 @@
 <style>
 .player-login{max-width:680px}
 .profile-summary{max-width:none;padding:clamp(18px,3vw,32px);margin-bottom:28px}
+body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow:none}
 .profile-summary[hidden],.player-edit[hidden],.player-login[hidden]{display:none}
 .profile-avatar-button img[hidden],.profile-avatar-fallback[hidden]{display:none}
 #steamStatus{max-width:680px;margin-bottom:16px;color:var(--muted)}
@@ -120,7 +121,8 @@
       <a class="signup-link" id="signupLink" href="/sign-up" hidden>Sign up for Season 2</a>
       <form class="player-edit" id="edit" hidden>
         <section class="profile-signup-section">
-          <h3>Season 2 Sign Up</h3>
+          <h3>Other Details</h3>
+          <p>These are used in your league information.</p>
           <div class="profile-signup-fields">
             <label>How many hours on puck do you have?
               <input name="hours" type="number" min="0" max="100000" step="1" inputmode="numeric" required>
