@@ -33,7 +33,27 @@
 
   const fit = (viewport, canvas) => {
     const width = viewport.clientWidth || 590;
-    canvas.style.transform = `scale(${width / 849})`;
+    const scale = width / 849;
+    canvas.style.transform = `scale(${scale})`;
+    const borderOverlay = getBorderOverlay(canvas);
+    if (borderOverlay) borderOverlay.style.transform = `scale(${scale})`;
+  };
+
+  const getBorderOverlay = canvas => {
+    const sibling = canvas && canvas.nextElementSibling;
+    return sibling && sibling.classList.contains('player-banner-border-overlay')
+      ? sibling : null;
+  };
+
+  const ensureBorderOverlay = canvas => {
+    const existing = getBorderOverlay(canvas);
+    if (existing) return existing;
+    if (!canvas || !canvas.parentElement) return null;
+    const overlay = document.createElement('div');
+    overlay.className = 'player-banner-border-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    canvas.parentElement.insertBefore(overlay, canvas.nextSibling);
+    return overlay;
   };
 
   const replaceBadgeSlot = (slots, slot, badgeId) => {
@@ -74,6 +94,8 @@
 
   const render = (viewport, canvas, signup, options = {}) => {
     canvas.replaceChildren();
+    const borderOverlay = ensureBorderOverlay(canvas);
+    if (borderOverlay) borderOverlay.replaceChildren();
     if (!signup) return;
 
     const config = ensureConfig(signup);
@@ -137,7 +159,7 @@
       element.style.transform = `scale(${transform.scale})`;
       element.style.transformOrigin = 'top left';
     };
-    const addImage = (item, key, zIndex, category = '') => {
+    const addImage = (item, key, zIndex, category = '', container = canvas) => {
       if (!item || !item.image) return;
       const transform = item.transform && typeof item.transform === 'object'
         ? item.transform : {};
@@ -161,7 +183,7 @@
         image.dataset.spriteCategory = category;
         makeTarget(image, category, { category, itemId: item.id });
       }
-      canvas.append(image);
+      container.append(image);
     };
 
     const collections = {
@@ -214,12 +236,13 @@
       const item = availableItems.find(entry => entry.id === selectedId && entry.image)
         || availableItems.find(entry => entry.id === defaults[key] && entry.image)
         || availableItems.find(entry => entry.image);
+      const container = key === 'border' ? borderOverlay || canvas : canvas;
       if (key === 'torso' && item) {
         const background = pairedBackgroundFor(item);
         addImage(background, `sprite:${background && background.id || 'background'}`, zIndex);
       }
       addImage(item, `sprite:${item && item.id || key}`, key === 'border' ? 250 : zIndex,
-        ['helmet', 'torso', 'stick', 'puck'].includes(key) ? key : '');
+        ['helmet', 'torso', 'stick', 'puck'].includes(key) ? key : '', container);
     });
 
     const badges = Array.isArray(signup.badges) ? signup.badges : [];

@@ -319,7 +319,7 @@
   };
   const fitPlayerBanner = () => {
     const viewport = $('homePlayerBannerViewport');
-    $('homePlayerBannerCanvas').style.transform = `scale(${viewport.clientWidth / 849})`;
+    window.MHLPlayerBanner.fit(viewport, $('homePlayerBannerCanvas'));
   };
   const showPlayerDetails = player => {
     viewedPlayer = player;
