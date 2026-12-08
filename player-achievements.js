@@ -56,6 +56,11 @@
       return number.toFixed(2).replace(/\.?0+$/, '');
     return String(Math.floor(number));
   };
+  const achievementCategories = [
+    { id: 'daily', title: 'Daily Achievements', subtitle: 'Complete these before the daily reset.' },
+    { id: 'weekly', title: 'Weekly Achievements', subtitle: 'Complete these before the weekly reset.' },
+    { id: 'base', title: 'Base Achievements', subtitle: 'Long-term achievements that do not reset.' },
+  ];
   const renderLevel = () => {
     const level = Math.max(1, Number(achievementData.level) || 1);
     const xpIntoLevel = Number(achievementData.xpIntoLevel) || 0;
@@ -84,12 +89,55 @@
     copy.append(levelTitle, xpLine, track);
     levelSummary.replaceChildren(circle, copy);
   };
+  const createAchievementCard = achievement => {
+    const card = document.createElement('article');
+    card.className = `achievement-card${achievement.completed ? ' completed' : ''}`;
+    const copy = document.createElement('div');
+    copy.className = 'achievement-copy';
+    const title = document.createElement('strong');
+    title.textContent = achievement.name || 'Achievement';
+    const description = document.createElement('p');
+    description.textContent = achievement.description || (
+      achievement.category === 'daily' ? 'Daily achievement' :
+        achievement.category === 'weekly' ? 'Weekly achievement' : 'Base achievement');
+    const tags = document.createElement('div');
+    tags.className = 'achievement-tags';
+    Object.entries(achievement.requirements || {}).forEach(([key, target]) => {
+      if (!(Number(target) > 0)) return;
+      const tag = document.createElement('span');
+      tag.className = 'achievement-tag';
+      const current = achievement.progressStats && achievement.progressStats[key] || 0;
+      tag.textContent = `${formatProgressValue(key, current)} / ${formatProgressValue(key, target)} ${statLabels[key] || key}`;
+      tags.append(tag);
+    });
+    if (!tags.childElementCount) {
+      const tag = document.createElement('span');
+      tag.className = 'achievement-tag';
+      tag.textContent = 'No stat requirements';
+      tags.append(tag);
+    }
+    const track = document.createElement('div');
+    track.className = 'achievement-progress-track';
+    const fill = document.createElement('span');
+    fill.style.width = `${Math.max(0, Math.min(100, (Number(achievement.ratio) || 0) * 100))}%`;
+    track.append(fill);
+    copy.append(title, description, tags, track);
+    const reward = document.createElement('div');
+    reward.className = 'achievement-reward';
+    reward.textContent = `+${Number(achievement.xp) || 0} XP`;
+    const rewardType = document.createElement('small');
+    rewardType.textContent = achievement.completed ? 'Completed' : 'Reward';
+    reward.append(rewardType);
+    card.append(copy, reward);
+    return card;
+  };
   const renderAchievements = () => {
     const achievements = Array.isArray(achievementData.achievements)
       ? achievementData.achievements : [];
     const visible = achievements.filter(item =>
       achievementFilter === 'all' || item.category === achievementFilter);
     achievementList.replaceChildren();
+    achievementList.classList.toggle('grouped', achievementFilter === 'all');
     if (!visible.length) {
       const empty = document.createElement('p');
       empty.className = 'help';
@@ -97,58 +145,48 @@
       achievementList.append(empty);
       return;
     }
-    visible.forEach(achievement => {
-      const card = document.createElement('article');
-      card.className = `achievement-card${achievement.completed ? ' completed' : ''}`;
-      const preview = document.createElement('div');
-      preview.className = 'achievement-preview';
-      if (achievement.rewardImage) {
-        const image = document.createElement('img');
-        image.src = achievement.rewardImage;
-        image.alt = achievement.rewardComponentName || '';
-        preview.append(image);
-      } else {
-        preview.textContent = achievement.name ? achievement.name.slice(0, 1).toUpperCase() : '★';
-      }
-      const copy = document.createElement('div');
-      copy.className = 'achievement-copy';
-      const title = document.createElement('strong');
-      title.textContent = achievement.name || 'Achievement';
-      const description = document.createElement('p');
-      description.textContent = achievement.description || (
-        achievement.category === 'daily' ? 'Daily achievement' :
-          achievement.category === 'weekly' ? 'Weekly achievement' : 'Base achievement');
-      const tags = document.createElement('div');
-      tags.className = 'achievement-tags';
-      Object.entries(achievement.requirements || {}).forEach(([key, target]) => {
-        if (!(Number(target) > 0)) return;
-        const tag = document.createElement('span');
-        tag.className = 'achievement-tag';
-        const current = achievement.progressStats && achievement.progressStats[key] || 0;
-        tag.textContent = `${formatProgressValue(key, current)} / ${formatProgressValue(key, target)} ${statLabels[key] || key}`;
-        tags.append(tag);
-      });
-      if (!tags.childElementCount) {
-        const tag = document.createElement('span');
-        tag.className = 'achievement-tag';
-        tag.textContent = 'No stat requirements';
-        tags.append(tag);
-      }
-      const track = document.createElement('div');
-      track.className = 'achievement-progress-track';
-      const fill = document.createElement('span');
-      fill.style.width = `${Math.max(0, Math.min(100, (Number(achievement.ratio) || 0) * 100))}%`;
-      track.append(fill);
-      copy.append(title, description, tags, track);
-      const reward = document.createElement('div');
-      reward.className = 'achievement-reward';
-      reward.textContent = `+${Number(achievement.xp) || 0} XP`;
-      const rewardType = document.createElement('small');
-      rewardType.textContent = achievement.completed ? 'Completed' : 'Reward';
-      reward.append(rewardType);
-      card.append(preview, copy, reward);
-      achievementList.append(card);
+    if (achievementFilter !== 'all') {
+      visible.forEach(achievement =>
+        achievementList.append(createAchievementCard(achievement)));
+      return;
+    }
+    const categorized = new Set();
+    achievementCategories.forEach(category => {
+      const items = visible.filter(item => item.category === category.id);
+      if (!items.length) return;
+      items.forEach(item => categorized.add(item));
+      const group = document.createElement('section');
+      group.className = 'achievement-group';
+      const heading = document.createElement('header');
+      heading.className = 'achievement-group-heading';
+      const title = document.createElement('h2');
+      title.textContent = category.title;
+      const subtitle = document.createElement('p');
+      subtitle.textContent = category.subtitle;
+      heading.append(title, subtitle);
+      const cards = document.createElement('div');
+      cards.className = 'achievement-group-list';
+      items.forEach(item => cards.append(createAchievementCard(item)));
+      group.append(heading, cards);
+      achievementList.append(group);
     });
+    const uncategorized = visible.filter(item => !categorized.has(item));
+    if (uncategorized.length) {
+      const group = document.createElement('section');
+      group.className = 'achievement-group';
+      const heading = document.createElement('header');
+      heading.className = 'achievement-group-heading';
+      const title = document.createElement('h2');
+      title.textContent = 'Other Achievements';
+      const subtitle = document.createElement('p');
+      subtitle.textContent = 'Additional achievements to work toward.';
+      heading.append(title, subtitle);
+      const cards = document.createElement('div');
+      cards.className = 'achievement-group-list';
+      uncategorized.forEach(item => cards.append(createAchievementCard(item)));
+      group.append(heading, cards);
+      achievementList.append(group);
+    }
   };
   const showToast = notification => {
     const toast = document.createElement('article');
