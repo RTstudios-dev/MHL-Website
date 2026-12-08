@@ -107,14 +107,22 @@
   let checkingDraftTurn = false;
   let notificationsEnabled = false;
   let notificationAnimationTimer = 0;
+  let playerAccountRoot;
+  let playerAccountMenu;
 
   const wordmark = '<span class="wm">M<i>H</i>L</span>';
   let steamLoginButton;
+  const closePlayerAccountMenu = () => {
+    if (!playerAccountMenu || !steamLoginButton) return;
+    playerAccountMenu.hidden = true;
+    steamLoginButton.setAttribute('aria-expanded', 'false');
+  };
   const showSteamProfileButton = signup => {
     const name = signup && (signup.discord || signup.name) || 'Steam profile';
     steamLoginButton.classList.add('is-profile');
-    steamLoginButton.setAttribute('aria-label', `${name} player profile`);
-    steamLoginButton.title = `${name} player profile`;
+    steamLoginButton.setAttribute('aria-haspopup', 'true');
+    steamLoginButton.setAttribute('aria-label', `Open ${name} player menu`);
+    steamLoginButton.title = `Open ${name} player menu`;
     steamLoginButton.innerHTML = signup && signup.photo
       ? `<img src="${esc(signup.photo)}" alt="">`
       : `<span>${esc(name.trim().charAt(0).toUpperCase() || 'S')}</span>`;
@@ -181,7 +189,9 @@
     if (!session.authenticated) {
       notificationsEnabled = false;
       stopNotificationAnimation();
+      closePlayerAccountMenu();
       steamLoginButton.classList.remove('is-profile');
+      steamLoginButton.removeAttribute('aria-haspopup');
       steamLoginButton.innerHTML = '<span class="steam-login-label">Sign in</span><img class="header-service-logo" src="/steam-logo.png" alt="">';
       steamLoginButton.setAttribute('aria-label', 'Sign in with Steam');
       steamLoginButton.title = 'Sign in with Steam';
@@ -394,13 +404,44 @@
     positionNotifications();
     if ('ResizeObserver' in window) new ResizeObserver(positionNotifications).observe(header);
     else window.addEventListener('resize', positionNotifications);
-    steamLoginButton = document.createElement('a');
+    playerAccountRoot = document.createElement('div');
+    playerAccountRoot.className = 'player-account';
+    steamLoginButton = document.createElement('button');
     steamLoginButton.className = 'header-icon-link steam-login-top';
-    steamLoginButton.href = '/player-login';
+    steamLoginButton.type = 'button';
     steamLoginButton.innerHTML = '<span class="steam-login-label">Sign in</span><img class="header-service-logo" src="/steam-logo.png" alt="">';
     steamLoginButton.setAttribute('aria-label', 'Sign in with Steam');
     steamLoginButton.title = 'Sign in with Steam';
-    document.querySelector('.top-actions').appendChild(steamLoginButton);
+    steamLoginButton.setAttribute('aria-haspopup', 'true');
+    steamLoginButton.setAttribute('aria-expanded', 'false');
+    steamLoginButton.setAttribute('aria-controls', 'playerAccountMenu');
+    playerAccountMenu = document.createElement('nav');
+    playerAccountMenu.className = 'player-account-menu';
+    playerAccountMenu.id = 'playerAccountMenu';
+    playerAccountMenu.setAttribute('aria-label', 'Player account');
+    playerAccountMenu.hidden = true;
+    playerAccountMenu.innerHTML = `
+      <a href="/player-login"${current === '/player-login' ? ' aria-current="page"' : ''}>Profile</a>
+      <a href="/player-achievements"${current === '/player-achievements' ? ' aria-current="page"' : ''}>Achievements</a>`;
+    playerAccountRoot.append(steamLoginButton, playerAccountMenu);
+    document.querySelector('.top-actions').appendChild(playerAccountRoot);
+    steamLoginButton.addEventListener('click', () => {
+      if (!steamLoginButton.classList.contains('is-profile')) {
+        location.href = '/player-login';
+        return;
+      }
+      const opening = playerAccountMenu.hidden;
+      playerAccountMenu.hidden = !opening;
+      steamLoginButton.setAttribute('aria-expanded', String(opening));
+    });
+    document.addEventListener('click', event => {
+      if (!playerAccountRoot.contains(event.target))
+        closePlayerAccountMenu();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape')
+        closePlayerAccountMenu();
+    });
     M.refreshPlayerButton().catch(error => console.error('Could not update the Steam profile button:', error));
     M.refreshMhlProPanelLink().catch(error => console.error('Could not check MHL Pro Panel access:', error));
     const notificationToggle = document.getElementById('notificationToggle');

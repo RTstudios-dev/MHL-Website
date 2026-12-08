@@ -80,43 +80,6 @@
 .banner-editor-status.success{color:var(--gold)}
 .banner-login-prompt{margin-top:16px;padding:20px;border-top:1px solid var(--rule);background:var(--card)}
 .banner-login-prompt[hidden],.banner-editor-layout[hidden]{display:none}
-.player-progress-toggle{display:flex;gap:6px;margin:0 0 24px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-.player-progress-toggle button{min-height:40px;padding:0 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font:600 12px var(--body);letter-spacing:.06em;text-transform:uppercase}
-.player-progress-toggle button[aria-selected=true]{border-bottom-color:var(--gold);color:var(--gold)}
-.achievement-view[hidden],.banner-editor-view[hidden]{display:none}
-.achievement-level-summary{display:flex;align-items:center;gap:18px;margin:0 0 20px;padding:20px;border:1px solid var(--line);background:var(--card)}
-.achievement-level-circle{display:grid;width:68px;height:68px;flex:none;place-items:center;border:4px solid #d5b45f;border-radius:50%;background:linear-gradient(135deg,#d5b45f 0 48%,#4c9bd6 52%);color:#fff;font-size:23px;font-weight:800;text-shadow:0 2px 4px #000}
-.achievement-level-circle.level-tier-gold{border-color:#e2bf66;background:#c89526}
-.achievement-level-circle.level-tier-red{border-color:#d5484b;background:#aa2431}
-.achievement-level-circle.level-tier-white{border-color:#f5f2e9;background:#d9dce1;color:#272a31;text-shadow:none}
-.achievement-level-circle.level-tier-purple{border-color:#b66ce0;background:#7135a4}
-.achievement-level-copy{flex:1;min-width:0}
-.achievement-level-copy strong{display:block;color:var(--gold);font:500 26px var(--disp)}
-.achievement-level-copy small{color:var(--muted)}
-.achievement-xp-track,.achievement-progress-track{height:8px;overflow:hidden;border-radius:8px;background:#28252a}
-.achievement-xp-track{margin-top:9px}
-.achievement-xp-track span,.achievement-progress-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4c9bd6,#d5b45f);transition:width .25s ease}
-.achievement-tabs{display:flex;gap:6px;margin:0 0 16px}
-.achievement-tabs button{min-height:34px;padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:600 11px var(--body);letter-spacing:.04em}
-.achievement-tabs button[aria-selected=true]{border-color:var(--gold);color:var(--gold)}
-.achievement-list{display:grid;gap:10px}
-.achievement-card{display:grid;grid-template-columns:74px minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px;border:1px solid var(--line);background:var(--card)}
-.achievement-card.completed{border-color:#c9a35c88}
-.achievement-preview{display:grid;width:74px;height:74px;place-items:center;background:#111013;color:var(--gold);font:500 28px var(--disp)}
-.achievement-preview img{width:100%;height:100%;object-fit:contain}
-.achievement-copy{min-width:0}
-.achievement-copy strong{display:block;margin-bottom:3px;color:var(--ink);font:500 21px var(--disp)}
-.achievement-copy p{margin:0 0 8px;color:var(--muted);font-size:12px}
-.achievement-tags{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 9px}
-.achievement-tag{padding:3px 7px;border:1px solid var(--line);color:var(--muted);font-size:10px}
-.achievement-reward{min-width:72px;color:var(--gold);font:700 13px var(--body);text-align:right}
-.achievement-reward small{display:block;margin-top:3px;color:var(--muted);font-size:9px;text-transform:uppercase}
-.achievement-toast-stack{position:fixed;z-index:5000;top:18px;right:18px;display:grid;width:min(360px,calc(100vw - 36px));gap:9px;pointer-events:none}
-.achievement-toast{padding:14px 16px;border:1px solid var(--gold);background:#151418;color:var(--ink);box-shadow:0 8px 26px #000b;transform:translateX(calc(100% + 24px));opacity:0;transition:transform .32s ease,opacity .32s ease}
-.achievement-toast.visible{transform:translateX(0);opacity:1}
-.achievement-toast strong{display:block;color:var(--gold);font:500 20px var(--disp)}
-.achievement-toast p{margin:3px 0 8px;color:var(--muted);font-size:12px}
-.achievement-toast .achievement-progress-track{height:5px}
 @media(max-width:980px){
   .banner-editor-layout{grid-template-columns:minmax(0,1fr);gap:20px}
   .player-banner-frame{width:min(560px,100%)}
@@ -130,10 +93,6 @@
   .banner-item-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .banner-item-action{opacity:1}
   .banner-editor-footer{align-items:stretch;flex-direction:column-reverse}
-  .achievement-card{grid-template-columns:54px minmax(0,1fr);gap:10px;padding:12px}
-  .achievement-preview{width:54px;height:54px}
-  .achievement-reward{grid-column:2;text-align:left}
-  .achievement-level-summary{padding:14px}
 }
 </style>
 </head>
@@ -147,26 +106,11 @@
     <h1>Edit Player Banner</h1>
     <a class="btn line" href="/player-login">Back to Profile</a>
   </div>
-  <div class="player-progress-toggle" role="tablist" aria-label="Player progress and banner">
-    <button type="button" id="achievementsViewButton" role="tab" aria-selected="true">Achievements</button>
-    <button type="button" id="bannerEditorViewButton" role="tab" aria-selected="false">Player Banner Editor</button>
-  </div>
   <p id="pageStatus" role="status" aria-live="polite">Loading your player banner…</p>
   <div class="banner-login-prompt" id="loginPrompt" hidden>
     <p>Sign in with Steam and link a Season 2 signup to customize your banner.</p>
     <a class="btn" href="/player-login">Open Player Profile</a>
   </div>
-  <section class="achievement-view" id="achievementView" aria-label="Achievements" hidden>
-    <div class="achievement-level-summary" id="achievementLevelSummary"></div>
-    <div class="achievement-tabs" role="tablist" aria-label="Achievement category">
-      <button type="button" data-achievement-filter="all" aria-selected="true">All</button>
-      <button type="button" data-achievement-filter="daily" aria-selected="false">Daily</button>
-      <button type="button" data-achievement-filter="weekly" aria-selected="false">Weekly</button>
-      <button type="button" data-achievement-filter="base" aria-selected="false">Base</button>
-    </div>
-    <div class="achievement-list" id="achievementList"></div>
-  </section>
-  <div class="banner-editor-view" id="bannerEditorView" hidden>
   <section class="banner-pose-picker" id="posePicker" aria-label="Choose a pose" hidden>
     <h2>Choose a Pose</h2>
     <div class="banner-pose-grid" id="poseGrid"></div>
@@ -201,13 +145,11 @@
     </section>
   </div>
   <div class="swap-backdrop" id="swapBackdrop" hidden></div>
-  </div>
 </main>
 </div>
 </div>
 <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 <div class="more" id="more" hidden></div>
-<div class="achievement-toast-stack" id="achievementToastStack" aria-live="polite"></div>
 <script src="/standings.js"></script>
 <script src="/site.js"></script>
 <script src="/player-banner.js"></script>
@@ -229,13 +171,6 @@
   const inventoryGrid = document.getElementById('inventoryGrid');
   const editorStatus = document.getElementById('editorStatus');
   const saveButton = document.getElementById('saveBanner');
-  const achievementView = document.getElementById('achievementView');
-  const achievementList = document.getElementById('achievementList');
-  const achievementLevelSummary = document.getElementById('achievementLevelSummary');
-  const achievementToastStack = document.getElementById('achievementToastStack');
-  const bannerEditorView = document.getElementById('bannerEditorView');
-  const achievementsViewButton = document.getElementById('achievementsViewButton');
-  const bannerEditorViewButton = document.getElementById('bannerEditorViewButton');
   const categories = {
     badges: { title: 'Collectible Badges', field: '', items: signup => signup.badges || [] },
     helmet: { title: 'Helmets', field: 'helmetSpriteId', items: signup => signup.helmetSprites || [] },
@@ -260,11 +195,6 @@
     'Donations', 'Skater Value', 'Goalie Value',
   ];
   let signup = null;
-  let achievementData = null;
-  let achievementFilter = 'all';
-  let currentView = 'achievements';
-  const seenAchievementNotifications = new Set();
-  let achievementPollTimer = 0;
   let activeCategory = 'badges';
   let pendingTarget = null;
   let dirty = false;
@@ -280,225 +210,6 @@
   const status = (message, kind = '') => {
     editorStatus.textContent = message;
     editorStatus.className = `banner-editor-status${kind ? ` ${kind}` : ''}`;
-  };
-  const statLabels = {
-    goals: 'Goals',
-    volleyGoals: 'Volley goals',
-    assists: 'Assists',
-    saves: 'Saves',
-    wins: 'Wins',
-    losses: 'Losses',
-    stickSaves: 'Stick saves',
-    bodySaves: 'Body saves',
-    passes: 'Passes',
-    gamesPlayed: 'Games played',
-    shots: 'Shots',
-    gameWinningGoals: 'Game-winning goals',
-    goalsAgainst: 'Goals against',
-    blockedShots: 'Blocked shots',
-    hits: 'Hits',
-    takeaways: 'Takeaways',
-    giveaways: 'Giveaways',
-    faceoffs: 'Faceoffs won',
-    timeOnIce: 'Time on ice',
-    distanceSkated: 'Distance skated',
-    goalPercentage: 'Goal percentage',
-    savePercentage: 'Save percentage',
-    goalieGames: 'Goalie games',
-    skaterGames: 'Skater games',
-    points: 'Points',
-    gamesScoredIn: 'Games scored in',
-    gamesWith3Goals: '3-goal games',
-    gamesWith5Goals: '5-goal games',
-    gamesWith10Goals: '10-goal games',
-    gamesWith100PercentGoalPercentage: '100% goal games',
-    gamesWith100PercentSavePercentage: '100% save games',
-    gamesWith10Saves: '10-save games',
-    gamesWith20Saves: '20-save games',
-    gamesWith30Saves: '30-save games',
-  };
-  const setView = view => {
-    currentView = view;
-    achievementView.hidden = view !== 'achievements' || !achievementData;
-    bannerEditorView.hidden = view !== 'editor' || !signup;
-    achievementsViewButton.setAttribute('aria-selected', String(view === 'achievements'));
-    bannerEditorViewButton.setAttribute('aria-selected', String(view === 'editor'));
-  };
-  const formatProgressValue = (key, value) => {
-    const number = Number(value) || 0;
-    if (key === 'goalPercentage' || key === 'savePercentage')
-      return `${number.toFixed(1)}%`;
-    if (key === 'timeOnIce' || key === 'distanceSkated')
-      return number.toFixed(2).replace(/\.?0+$/, '');
-    return String(Math.floor(number));
-  };
-  const achievementComponent = achievement => {
-    const reward = achievement.rewardComponent;
-    if (!reward || !signup) return null;
-    const collections = {
-      badges: signup.badges,
-      bannerPoses: signup.bannerPoses,
-      bannerSprites: signup.bannerSprites,
-      backgroundSprites: signup.backgroundSprites,
-      helmetSprites: signup.helmetSprites,
-      torsoSprites: signup.torsoSprites,
-      stickSprites: signup.stickSprites,
-      puckSprites: signup.puckSprites,
-      borderSprites: signup.borderSprites,
-    };
-    return (collections[reward.type] || []).find(item => item.id === reward.id) || null;
-  };
-  const showAchievementToast = notification => {
-    const toast = document.createElement('article');
-    toast.className = 'achievement-toast';
-    const title = document.createElement('strong');
-    title.textContent = notification.type === 'level'
-      ? 'Level up!'
-      : 'Achievement completed';
-    const detail = document.createElement('p');
-    detail.textContent = notification.type === 'level'
-      ? `You reached ${notification.title}.`
-      : `${notification.title} · +${Number(notification.xp) || 0} XP`;
-    const progress = document.createElement('div');
-    progress.className = 'achievement-progress-track';
-    const fill = document.createElement('span');
-    fill.style.width = '100%';
-    progress.append(fill);
-    toast.append(title, detail, progress);
-    achievementToastStack.append(toast);
-    requestAnimationFrame(() => toast.classList.add('visible'));
-    window.setTimeout(() => {
-      toast.classList.remove('visible');
-      window.setTimeout(() => toast.remove(), 350);
-    }, 5200);
-  };
-  const renderAchievementNotifications = async notifications => {
-    const pending = (notifications || []).filter(notification =>
-      notification && notification.id && !seenAchievementNotifications.has(notification.id));
-    if (!pending.length) return;
-    pending.forEach(notification => {
-      seenAchievementNotifications.add(notification.id);
-      showAchievementToast(notification);
-    });
-    const response = await fetch('/api/player/achievements/read', { method: 'POST' });
-    if (!response.ok) throw new Error('Could not mark achievement notifications as read.');
-  };
-  const renderAchievements = () => {
-    if (!achievementData) return;
-    const level = Math.max(1, Number(achievementData.level) || 1);
-    achievementLevelSummary.replaceChildren();
-    const circle = document.createElement('div');
-    circle.className = `achievement-level-circle level-tier-${achievementData.levelTier || 'blue-gold'}`;
-    if (achievementData.levelBadgeImage) {
-      const border = document.createElement('img');
-      border.src = achievementData.levelBadgeImage;
-      border.alt = '';
-      border.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain';
-      circle.style.position = 'relative';
-      circle.append(border);
-    }
-    const number = document.createElement('span');
-    number.textContent = String(level);
-    number.style.position = 'relative';
-    number.style.zIndex = '1';
-    circle.append(number);
-    const copy = document.createElement('div');
-    copy.className = 'achievement-level-copy';
-    const levelTitle = document.createElement('strong');
-    levelTitle.textContent = `Level ${level}`;
-    const xpLine = document.createElement('small');
-    xpLine.textContent = `${Number(achievementData.xpIntoLevel) || 0} / 10,000 XP to next level`;
-    const track = document.createElement('div');
-    track.className = 'achievement-xp-track';
-    const fill = document.createElement('span');
-    fill.style.width = `${Math.max(0, Math.min(100, (Number(achievementData.xpIntoLevel) || 0) / 100))}%`;
-    track.append(fill);
-    copy.append(levelTitle, xpLine, track);
-    achievementLevelSummary.append(circle, copy);
-
-    const achievements = Array.isArray(achievementData.achievements)
-      ? achievementData.achievements : [];
-    const visible = achievements.filter(item =>
-      achievementFilter === 'all' || item.category === achievementFilter);
-    achievementList.replaceChildren();
-    if (!visible.length) {
-      const empty = document.createElement('p');
-      empty.className = 'help';
-      empty.textContent = 'No achievements have been added to this category yet.';
-      achievementList.append(empty);
-      return;
-    }
-    visible.forEach(achievement => {
-      const card = document.createElement('article');
-      card.className = `achievement-card${achievement.completed ? ' completed' : ''}`;
-      const preview = document.createElement('div');
-      preview.className = 'achievement-preview';
-      const component = achievementComponent(achievement);
-      if (component && (component.image || component.previewImage)) {
-        const image = document.createElement('img');
-        image.src = component.image || component.previewImage;
-        image.alt = '';
-        preview.append(image);
-      } else {
-        preview.textContent = achievement.name ? achievement.name.slice(0, 1).toUpperCase() : '★';
-      }
-      const copy = document.createElement('div');
-      copy.className = 'achievement-copy';
-      const title = document.createElement('strong');
-      title.textContent = achievement.name || 'Achievement';
-      const description = document.createElement('p');
-      description.textContent = achievement.description || (
-        achievement.category === 'daily' ? 'Daily achievement' :
-          achievement.category === 'weekly' ? 'Weekly achievement' : 'Base achievement');
-      const tags = document.createElement('div');
-      tags.className = 'achievement-tags';
-      Object.entries(achievement.requirements || {}).forEach(([key, target]) => {
-        if (!(Number(target) > 0)) return;
-        const tag = document.createElement('span');
-        tag.className = 'achievement-tag';
-        const current = achievement.progressStats && achievement.progressStats[key] || 0;
-        tag.textContent = `${formatProgressValue(key, current)} / ${formatProgressValue(key, target)} ${statLabels[key] || key}`;
-        tags.append(tag);
-      });
-      if (!tags.childElementCount) {
-        const tag = document.createElement('span');
-        tag.className = 'achievement-tag';
-        tag.textContent = 'No stat requirements';
-        tags.append(tag);
-      }
-      const track = document.createElement('div');
-      track.className = 'achievement-progress-track';
-      const fill = document.createElement('span');
-      fill.style.width = `${Math.max(0, Math.min(100, (Number(achievement.ratio) || 0) * 100))}%`;
-      track.append(fill);
-      copy.append(title, description, tags, track);
-      const reward = document.createElement('div');
-      reward.className = 'achievement-reward';
-      reward.textContent = `+${Number(achievement.xp) || 0} XP`;
-      const rewardType = document.createElement('small');
-      rewardType.textContent = achievement.completed ? 'Completed' : 'Reward';
-      reward.append(rewardType);
-      card.append(preview, copy, reward);
-      achievementList.append(card);
-    });
-  };
-  const refreshAchievementData = async (showNotifications = true) => {
-    const response = await fetch('/api/player/achievements', { cache: 'no-store' });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load achievements.');
-    achievementData = result;
-    signup.xp = result.xp;
-    signup.level = result.level;
-    const levelBadge = (signup.badges || []).find(item => item.isLevelBadge);
-    if (levelBadge) {
-      levelBadge.level = result.level;
-      levelBadge.levelTier = result.levelTier;
-    }
-    renderAchievements();
-    if (currentView === 'achievements') setView(currentView);
-    else renderBanner();
-    if (showNotifications)
-      await renderAchievementNotifications(result.notifications);
   };
   const markDirty = () => {
     dirty = true;
@@ -873,18 +584,6 @@
   if ('ResizeObserver' in window)
     new ResizeObserver(() => window.MHLPlayerBanner.fit(bannerViewport, bannerCanvas)).observe(bannerViewport);
 
-  achievementsViewButton.addEventListener('click', () => setView('achievements'));
-  bannerEditorViewButton.addEventListener('click', () => setView('editor'));
-  document.querySelectorAll('[data-achievement-filter]').forEach(button => {
-    button.addEventListener('click', () => {
-      achievementFilter = button.dataset.achievementFilter;
-      document.querySelectorAll('[data-achievement-filter]').forEach(tab => {
-        tab.setAttribute('aria-selected', String(tab === button));
-      });
-      renderAchievements();
-    });
-  });
-
   saveButton.addEventListener('click', async () => {
     if (!signup) return;
     saveButton.disabled = true;
@@ -956,15 +655,6 @@
       renderAvailableCategories();
       renderBanner();
       renderInventory();
-      await refreshAchievementData(true);
-      setView('achievements');
-      achievementPollTimer = window.setInterval(async () => {
-        try {
-          await refreshAchievementData(true);
-        } catch (error) {
-          console.warn('Achievement refresh failed:', error);
-        }
-      }, 30000);
       const target = notificationFocusPose
         ? Array.from(poseGrid.children).find(option => option.dataset.poseId === notificationPoseId)
         : Array.from(inventoryGrid.children).find(card => card.dataset.componentId === notificationItemId);
@@ -979,9 +669,6 @@
       loginPrompt.hidden = false;
     }
   };
-  window.addEventListener('beforeunload', () => {
-    if (achievementPollTimer) window.clearInterval(achievementPollTimer);
-  });
   loadBanner();
 })();
 </script>

@@ -155,6 +155,12 @@ footer.foot{margin-top:96px;padding-top:22px;border-top:1px solid var(--line);fo
 .steam-login-top.is-profile{width:50px;height:50px;padding:0;border-radius:50%;overflow:hidden;background:var(--paper)}
 .steam-login-top.is-profile img{width:100%;height:100%;object-fit:cover}
 .steam-login-top.is-profile span{display:grid;place-items:center;width:100%;height:100%;font-size:20px;color:var(--gold)}
+.player-account{position:relative;display:flex;flex:none;align-items:center}
+.steam-login-top{font:inherit;cursor:pointer}
+.player-account-menu{position:absolute;top:calc(100% + 9px);right:0;z-index:80;width:190px;padding:5px;border:1px solid var(--line);background:var(--card);box-shadow:0 12px 32px #0009}
+.player-account-menu[hidden]{display:none}
+.player-account-menu a{display:block;padding:11px 12px;color:var(--ink);font-size:13px;text-decoration:none}
+.player-account-menu a:hover,.player-account-menu a[aria-current=page]{background:var(--paper);color:var(--gold)}
 dialog.prompt-dialog{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));padding:30px;border:1px solid var(--gold);background:var(--paper);color:var(--ink);box-shadow:0 12px 48px #000b;text-align:center}
 dialog.prompt-dialog::backdrop{background:#000b}
 .prompt-dialog h2{margin:0 0 8px;color:var(--gold);font-family:var(--disp);font-size:36px;font-weight:500}
