@@ -350,6 +350,7 @@
     drawTeamsBoard();
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
+    const pickedSignupIds = new Set(draftState.pickedSignupIds || []);
     const allSignups = signups();
     const availableSignups = allSignups.filter(player =>
       !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
@@ -362,7 +363,8 @@
         player.name, player.discord, player.position,
         (teams.find(team => team.id === player.team) || {}).name,
       ].some(value => String(value || '').toLocaleLowerCase().includes(query));
-      return player.id !== ownSignupId && matchesPosition && matchesSearch;
+      const pickedAndAssigned = !!player.team && pickedSignupIds.has(player.id);
+      return player.id !== ownSignupId && !pickedAndAssigned && matchesPosition && matchesSearch;
     });
     const byName = (a, b) => a.name.localeCompare(b.name) || a.discord.localeCompare(b.discord);
     const valueOf = player => signupFilter === 'goalie'
