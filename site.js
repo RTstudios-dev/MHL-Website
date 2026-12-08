@@ -100,7 +100,6 @@
   const draftBoard = '/season-2-players';
   const cur = href => href === current ? ' aria-current="page"' : '';
   const MHL_TIER_LABELS = Object.freeze({
-    free: 'MHL Free',
     pro: 'MHL Pro',
     deluxe: 'MHL Deluxe',
     elite: 'MHL Elite',

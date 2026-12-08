@@ -220,6 +220,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .player-search input{font:inherit}
 .player-filter-controls .f{width:min(280px,100%)}
 .badge-admin-card{margin-top:14px}
+.achievement-admin-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.achievement-admin-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.achievement-admin-tabs button{min-height:34px;padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+.achievement-admin-tabs button[aria-selected=true]{border-color:var(--gold);color:var(--gold)}
+.achievement-admin-card{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:12px;padding:14px;border:1px solid var(--line);background:var(--card)}
+.achievement-admin-card .achievement-admin-fields{display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.achievement-admin-card .achievement-admin-preview{width:88px;height:88px;object-fit:contain;background:#111013}
+.achievement-stat-xp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 14px}
+.achievement-stat-xp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.achievement-stat-xp-row input{width:78px}
 .banner-admin-card{gap:0;overflow:hidden;padding:0}
 .banner-admin-card>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:12px 14px;cursor:pointer;color:var(--gold);list-style:none}
 .banner-admin-card>summary::-webkit-details-marker{display:none}
@@ -323,7 +333,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 <script>
 const MHLA = (() => {
   const root = document.getElementById('root');
-  let D = null, dirty = false, tab = 'teams', teamSeason = 'season2', matchSeason = 'season2', trackedMatchSeason = 'pug', acceptingTrackedMatchId = '', trackedMatchError = '', resolvingReportId = '', reportsError = '', mhlProAuthNotice = '', playerFilter = '', playerSearch = '', signupSort = 'value-desc', signupSearch = '', trackedStatsEdits = {}, season2TrackedStatsEdits = {}, trackedGameStatsEdits = {}, playerStatField = 'season2:goals', statsImportReports = null, statsImportMessage = '', bannerImportMessage = '';
+  let D = null, dirty = false, tab = 'teams', teamSeason = 'season2', matchSeason = 'season2', trackedMatchSeason = 'pug', acceptingTrackedMatchId = '', trackedMatchError = '', resolvingReportId = '', reportsError = '', mhlProAuthNotice = '', playerFilter = '', playerSearch = '', signupSort = 'value-desc', signupSearch = '', trackedStatsEdits = {}, season2TrackedStatsEdits = {}, trackedGameStatsEdits = {}, achievementPlayerEdits = {}, achievementAdminCategory = 'daily', playerStatField = 'season2:goals', statsImportReports = null, statsImportMessage = '', bannerImportMessage = '';
   let websiteTestAspect = '16/9';
   let websiteTestState = null;
   let websiteTestSession = null, websiteTestStarting = false, websiteTestError = '', websiteTestTimer = 0;
@@ -390,6 +400,10 @@ const MHLA = (() => {
   ];
   const GAME_TRACKED_STATS = PLAYER_TRACKED_STATS.filter(stat =>
     stat.key !== 'goalPercentage' && stat.key !== 'savePercentage' && stat.key !== 'donations');
+  const ACHIEVEMENT_TRACKED_STATS = [
+    ...PLAYER_TRACKED_STATS.filter(stat => stat.key !== 'donations'),
+    { key: 'points', label: 'Points' },
+  ];
   const componentRequirementStats = () => [
     ...PLAYER_TRACKED_STATS.filter(stat => D.donationsStatEnabled || stat.key !== 'donations'),
     { key: 'points', label: 'Points' },
@@ -898,6 +912,17 @@ const MHLA = (() => {
   function uploadedPngList() {
     D.bannerPoses = Array.isArray(D.bannerPoses) ? D.bannerPoses : [];
     D.badges = Array.isArray(D.badges) ? D.badges : [];
+    D.achievementConfig = D.achievementConfig && typeof D.achievementConfig === 'object'
+      ? D.achievementConfig : { daily: [], weekly: [], base: [], statXp: {}, levelBadgeImage: '' };
+    for (const category of ['daily', 'weekly', 'base'])
+      D.achievementConfig[category] = Array.isArray(D.achievementConfig[category])
+        ? D.achievementConfig[category] : [];
+    D.achievementConfig.statXp = D.achievementConfig.statXp
+      && typeof D.achievementConfig.statXp === 'object'
+      ? D.achievementConfig.statXp : {};
+    D.playerAchievementProgress = D.playerAchievementProgress
+      && typeof D.playerAchievementProgress === 'object'
+      ? D.playerAchievementProgress : {};
     D.bannerLayers = Array.isArray(D.bannerLayers) ? D.bannerLayers : [];
     const poseNames = new Map(D.bannerPoses.map(pose => [pose.id, pose.name || 'Default']));
     const entries = [];
@@ -1122,6 +1147,7 @@ const MHLA = (() => {
       trackedStatsEdits = {};
       season2TrackedStatsEdits = {};
       trackedGameStatsEdits = {};
+      achievementPlayerEdits = {};
       trackedGamePlayerSelections.clear();
       trackedGameOpenStates.clear();
       dirty = false;
@@ -1172,6 +1198,8 @@ const MHLA = (() => {
       body.season2TrackedStatsEdits = season2TrackedStatsEdits;
     if (Object.keys(trackedGameStatsEdits).length)
       body.trackedGameStatsEdits = trackedGameStatsEdits;
+    if (Object.keys(achievementPlayerEdits).length)
+      body.achievementPlayerEdits = achievementPlayerEdits;
     const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (r.status === 401) {
       dirty = false;
@@ -1187,6 +1215,7 @@ const MHLA = (() => {
     trackedStatsEdits = {};
     season2TrackedStatsEdits = {};
     trackedGameStatsEdits = {};
+    achievementPlayerEdits = {};
     dirty = false;
     if (redraw) draw();
     const s2 = document.getElementById('status'); s2.textContent = 'Saved. The site is updated.';
@@ -1501,7 +1530,7 @@ const MHLA = (() => {
   }
 
   // frame
-  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['reports', 'Reports'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['mhlPro', 'MHL Pro'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings'], ['websiteTesting', 'Website Testing View']];
+  const TABS = [['teams', 'Teams'], ['schedule', 'Schedule'], ['matches', 'Matches'], ['reports', 'Reports'], ['players', 'Players'], ['season1', 'Player Groups'], ['signups', 'Season 2 Player Sign Ups'], ['mhlPro', 'MHL Pro'], ['leagueRequests', 'League Requests'], ['badges', 'Player Banners'], ['achievements', 'Achievements'], ['news', 'News'], ['rules', 'Rules'], ['logs', 'Logs'], ['settings', 'Settings'], ['websiteTesting', 'Website Testing View']];
   function draw() {
     const y = scrollY;
     const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Sections' },
@@ -1523,7 +1552,7 @@ const MHLA = (() => {
           if (dirty && !confirm('You have unsaved changes. Log out anyway?')) return;
           dirty = false; await fetch('/api/logout', { method: 'POST' }); login();
         } }, 'Log out'))));
-    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, reports, players, season1, signups, mhlPro, leagueRequests, badges, news, rules, logs, settings, websiteTesting })[tab]());
+    const panel = h('main', { class: 'panel wrap' }, ({ teams, schedule: scheduledMatches, matches, reports, players, season1, signups, mhlPro, leagueRequests, badges, achievements, news, rules, logs, settings, websiteTesting })[tab]());
     document.body.classList.toggle('season2-theme',
       (tab === 'teams' && teamSeason === 'season2') ||
       (tab === 'schedule' && matchSeason === 'season2') ||
@@ -2349,6 +2378,48 @@ const MHLA = (() => {
         touch();
       },
     });
+    const playerAchievementState = player => {
+      const signup = signupForPlayer(player);
+      if (!signup) return null;
+      const stored = D.playerAchievementProgress[signup.id] || {};
+      const xp = Math.max(0, Number(stored.xp) || 0);
+      const edit = achievementPlayerEdits[signup.id] || {
+        level: Math.floor(xp / 10000) + 1,
+        xpIntoLevel: xp % 10000,
+      };
+      return { signup, edit };
+    };
+    const updatePlayerAchievement = (player, key, value) => {
+      const current = playerAchievementState(player);
+      if (!current) return;
+      const parsed = Number(value);
+      const max = key === 'level' ? Math.floor(Number.MAX_SAFE_INTEGER / 10000) : 9999;
+      if (!Number.isSafeInteger(parsed) || parsed < (key === 'level' ? 1 : 0) || parsed > max)
+        return;
+      const edit = { ...current.edit, [key]: parsed };
+      achievementPlayerEdits[current.signup.id] = edit;
+      touch();
+    };
+    const playerAchievementLevelCell = player => {
+      const current = playerAchievementState(player);
+      if (!current) return h('td', { class: 'tot' }, '—');
+      return h('td', {}, h('input', {
+        type: 'number', min: 1, step: 1, class: 'n',
+        'aria-label': `Level for ${current.signup.name}`,
+        value: current.edit.level,
+        oninput: event => updatePlayerAchievement(player, 'level', event.target.value),
+      }));
+    };
+    const playerAchievementXpCell = player => {
+      const current = playerAchievementState(player);
+      if (!current) return h('td', { class: 'tot' }, '—');
+      return h('td', {}, h('input', {
+        type: 'number', min: 0, max: 9999, step: 1, class: 'n',
+        'aria-label': `XP toward next level for ${current.signup.name}`,
+        value: current.edit.xpIntoLevel,
+        oninput: event => updatePlayerAchievement(player, 'xpIntoLevel', event.target.value),
+      }));
+    };
     const playerSearchText = player => {
       const editable = editablePlayerData(player);
       return [
@@ -2450,7 +2521,7 @@ const MHLA = (() => {
         h('label', { class: 'f filter' }, 'Show team', h('select', { onchange: e => { playerFilter = e.target.value; draw(); } },
           h('option', { value: '' }, 'All teams'), D.teams.map(t => h('option', { value: t.id, selected: t.id === playerFilter }, t.name))))),
       list.length ? h('div', { class: 'pwrap' }, h('table', { class: 'ptable player-table' },
-        h('thead', {}, h('tr', {}, ['In-game name', 'Discord username', 'Team', 'Number', 'Position', 'Skater value (€)', 'Goalie value (€)', `${selectedStatsSource === 'pug' ? 'Pug' : 'Season 2'} — ${selectedStat.label}`, ''].map(x => h('th', { scope: 'col' }, x)))),
+        h('thead', {}, h('tr', {}, ['In-game name', 'Discord username', 'Team', 'Number', 'Position', 'Skater value (€)', 'Goalie value (€)', `${selectedStatsSource === 'pug' ? 'Pug' : 'Season 2'} — ${selectedStat.label}`, 'Level', 'XP in level', ''].map(x => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, list.map(p => h('tr', {
           hidden: !matchesPlayerSearch(p),
           'data-player-search': playerSearchText(p),
@@ -2466,6 +2537,8 @@ const MHLA = (() => {
           h('td', {}, playerValue(p, 'skaterValue', 'Skater value')),
           h('td', {}, playerValue(p, 'goalieValue', 'Goalie value')),
           playerStatCell(p),
+          playerAchievementLevelCell(p),
+          playerAchievementXpCell(p),
           h('td', {}, h('button', { class: 'btn del sm', type: 'button', onclick: () => {
             if (p.signupId) {
               if (!confirm(`Remove ${p.name || 'this player'} from the Players list? Their Season 2 signup will remain. To remove the signup too, use its separate action in Season 2 Player Sign Ups. Press Save changes to apply.`)) return;
@@ -4080,6 +4153,247 @@ const MHLA = (() => {
       head('Poses', addPose),
       h('p', { class: 'help' }, 'Each pose has its own Torso, Stick, Background, and Helmet reskins. Use matching Torso and Background reskin names to display them together on player banners. The Default pose contains all legacy PNGs.'),
       poses.length ? poses : h('div', { class: 'empty' }, h('b', {}, 'No poses'), 'Add a pose to begin.'),
+    ];
+  }
+
+  function achievements() {
+    D.achievementConfig = D.achievementConfig && typeof D.achievementConfig === 'object'
+      ? D.achievementConfig : { daily: [], weekly: [], base: [], statXp: {}, levelBadgeImage: '' };
+    for (const category of ['daily', 'weekly', 'base'])
+      D.achievementConfig[category] = Array.isArray(D.achievementConfig[category])
+        ? D.achievementConfig[category] : [];
+    D.achievementConfig.statXp = D.achievementConfig.statXp || {};
+    const categoryLabels = { daily: 'Daily', weekly: 'Weekly', base: 'Base' };
+    const componentCollections = [
+      ['badges', 'Badge', D.badges, item => item.image],
+      ['bannerPoses', 'Pose', D.bannerPoses, item => item.previewImage],
+      ['bannerSprites', 'Banner', D.bannerSprites, item => item.image],
+      ['backgroundSprites', 'Background', D.backgroundSprites, item => item.image],
+      ['helmetSprites', 'Helmet', D.helmetSprites, item => item.image],
+      ['torsoSprites', 'Torso', D.torsoSprites, item => item.image],
+      ['stickSprites', 'Stick', D.stickSprites, item => item.image],
+      ['puckSprites', 'Puck', D.puckSprites, item => item.image],
+      ['borderSprites', 'Border', D.borderSprites, item => item.image],
+    ];
+    const components = componentCollections.flatMap(([type, label, items, imageFor]) =>
+      (items || []).filter(item => item && item.id).map(item => ({
+        type,
+        label,
+        item,
+        image: imageFor(item) || '',
+      })));
+    const componentLabel = component => `${component.item.name || component.label} — ${component.label}`;
+    const addAchievement = () => {
+      D.achievementConfig[achievementAdminCategory].push({
+        id: uid(),
+        name: `New ${categoryLabels[achievementAdminCategory]} achievement`,
+        description: '',
+        xp: 100,
+        requirements: componentRequirementDefaults(),
+        requireAllStats: true,
+        rewardComponent: null,
+      });
+      touch();
+      draw();
+    };
+    const addAllBaseComponents = () => {
+      const existing = new Set(D.achievementConfig.base
+        .filter(item => item.rewardComponent)
+        .map(item => `${item.rewardComponent.type}:${item.rewardComponent.id}`));
+      const additions = components.filter(component => {
+        const key = `${component.type}:${component.item.id}`;
+        const hasRequirements = Object.values(component.item.requirements || {})
+          .some(value => Number(value) > 0);
+        return component.image && hasRequirements && !existing.has(key);
+      });
+      additions.forEach(component => {
+        D.achievementConfig.base.push({
+          id: uid(),
+          name: component.item.name || `Earn ${component.label}`,
+          description: component.item.description || '',
+          xp: 100,
+          requirements: { ...componentRequirementDefaults(), ...(component.item.requirements || {}) },
+          requireAllStats: component.item.requireAllStats !== false,
+          rewardComponent: { type: component.type, id: component.item.id },
+        });
+      });
+      touch();
+      draw();
+    };
+    const addButton = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      onclick: addAchievement,
+    }, `Add ${categoryLabels[achievementAdminCategory]} achievement`);
+    const controls = [addButton];
+    if (achievementAdminCategory === 'base')
+      controls.push(h('button', {
+        class: 'btn line sm',
+        type: 'button',
+        onclick: addAllBaseComponents,
+      }, 'Add all eligible banner components'));
+    const cards = D.achievementConfig[achievementAdminCategory].map(achievement => {
+      achievement.requirements = {
+        ...componentRequirementDefaults(),
+        ...(achievement.requirements || {}),
+      };
+      achievement.requireAllStats = achievement.requireAllStats !== false;
+      const selectedComponent = achievement.rewardComponent
+        ? `${achievement.rewardComponent.type}:${achievement.rewardComponent.id}` : '';
+      const rewardSelector = h('select', {
+        'aria-label': 'Banner component reward',
+        value: selectedComponent,
+        onchange: event => {
+          const value = event.target.value;
+          if (!value) achievement.rewardComponent = null;
+          else {
+            const [type, id] = value.split(':');
+            achievement.rewardComponent = { type, id };
+          }
+          touch();
+        },
+      },
+      h('option', { value: '' }, 'No banner component'),
+      components.map(component => h('option', {
+        value: `${component.type}:${component.item.id}`,
+        selected: selectedComponent === `${component.type}:${component.item.id}`,
+      }, componentLabel(component))));
+      const remove = h('button', {
+        class: 'btn del sm',
+        type: 'button',
+        onclick: () => {
+          D.achievementConfig[achievementAdminCategory] =
+            D.achievementConfig[achievementAdminCategory].filter(item => item !== achievement);
+          touch();
+          draw();
+        },
+      }, 'Remove');
+      const fields = h('div', { class: 'achievement-admin-fields' },
+        field('Title', text(achievement, 'name', { maxlength: 80 })),
+        field('Description', h('textarea', {
+          rows: 2,
+          maxlength: 240,
+          value: achievement.description || '',
+          oninput: event => {
+            achievement.description = event.target.value;
+            touch();
+          },
+        })),
+        field('XP reward', h('input', {
+          type: 'number', min: 0, max: 1000000, step: 1,
+          value: achievement.xp || 0,
+          oninput: event => {
+            const value = Number(event.target.value);
+            if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return;
+            achievement.xp = value;
+            touch();
+          },
+        })),
+        achievementAdminCategory === 'base'
+          ? field('Earnable banner component', rewardSelector)
+          : null,
+        h('label', { class: 'checkline' }, h('input', {
+          type: 'checkbox',
+          checked: achievement.requireAllStats,
+          onchange: event => {
+            achievement.requireAllStats = event.target.checked;
+            touch();
+          },
+        }), 'Require all stat requirements'),
+        componentRequirementEditor(achievement.requirements, touch));
+      const component = components.find(item =>
+        item.type === (achievement.rewardComponent || {}).type
+        && item.item.id === (achievement.rewardComponent || {}).id);
+      return h('article', { class: 'achievement-admin-card' },
+        component && component.image
+          ? h('img', { class: 'achievement-admin-preview', src: component.image, alt: '' })
+          : h('div', { class: 'achievement-admin-preview' }),
+        h('div', {}, h('b', {}, achievement.name || 'Achievement'),
+          h('p', { class: 'help' }, achievement.description || 'Set a description for players.')),
+        remove,
+        fields);
+    });
+    const statXpRows = ACHIEVEMENT_TRACKED_STATS.map(stat => h('label', {
+      class: 'achievement-stat-xp-row',
+    },
+    h('span', {}, stat.label),
+    h('input', {
+      type: 'number', min: 0, max: 10000, step: 1,
+      'aria-label': `XP per ${stat.label}`,
+      value: D.achievementConfig.statXp[stat.key] || 0,
+      oninput: event => {
+        const value = Number(event.target.value);
+        if (!Number.isSafeInteger(value) || value < 0 || value > 10000) return;
+        D.achievementConfig.statXp[stat.key] = value;
+        touch();
+      },
+    })));
+    const imageInput = h('input', {
+      type: 'file',
+      accept: 'image/png',
+      style: 'display:none',
+      onchange: async event => {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = '';
+        if (!file) return;
+        if (file.size > 8_000_000) {
+          alert('Level badge image too large (max 8 MB)');
+          return;
+        }
+        const image = await uploadBadge(file);
+        if (!image) return;
+        D.achievementConfig.levelBadgeImage = image;
+        touch();
+        draw();
+      },
+    });
+    return [
+      head('Achievements'),
+      h('p', { class: 'help' },
+        'Daily achievements reset at midnight and weekly achievements reset on Monday, using Central European time (CET/CEST). Completing them awards XP automatically. Base achievement progress is permanent.'),
+      h('div', { class: 'achievement-admin-tabs' },
+        ['daily', 'weekly', 'base'].map(category => h('button', {
+          type: 'button',
+          'aria-selected': String(achievementAdminCategory === category),
+          onclick: () => {
+            achievementAdminCategory = category;
+            draw();
+          },
+        }, categoryLabels[category]))),
+      h('div', { class: 'achievement-admin-toolbar' }, controls),
+      cards.length ? h('div', { class: 'stack' }, cards)
+        : h('div', { class: 'empty' }, h('b', {}, 'No achievements yet')),
+      head('XP for tracked game statistics'),
+      h('p', { class: 'help' },
+        'These rates are added once per completed game, based on the player’s statistics for that game. Set a rate of 0 to disable XP for a statistic.'),
+      h('div', { class: 'achievement-stat-xp-grid' }, statXpRows),
+      head('Level badge border'),
+      h('p', { class: 'help' },
+        'Players can equip Level in any regular badge slot. The number and tier color update automatically; this PNG is an optional border overlay.'),
+      h('div', { class: 'ed' },
+        D.achievementConfig.levelBadgeImage
+          ? h('img', {
+            class: 'achievement-admin-preview',
+            src: D.achievementConfig.levelBadgeImage,
+            alt: 'Level badge border preview',
+          })
+          : h('div', { class: 'achievement-admin-preview' }, 'Level'),
+        h('button', {
+          class: 'btn sm',
+          type: 'button',
+          onclick: () => imageInput.click(),
+        }, D.achievementConfig.levelBadgeImage ? 'Change level badge border PNG' : 'Upload level badge border PNG'),
+        D.achievementConfig.levelBadgeImage
+          ? h('button', {
+            class: 'btn del sm',
+            type: 'button',
+            onclick: () => {
+              D.achievementConfig.levelBadgeImage = '';
+              touch();
+              draw();
+            },
+          }, 'Remove image') : null,
+        imageInput),
     ];
   }
 

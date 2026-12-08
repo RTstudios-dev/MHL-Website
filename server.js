@@ -16,6 +16,15 @@
 //   TRUST_PROXY=1        set when behind a proxy so the login lockout sees the real ip
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
+const {
+  applyCompletedGame,
+  createProgress,
+  ensureProgress,
+  levelForXp,
+  levelTier,
+  playerAchievementList,
+  resetAchievementPeriods,
+} = require('./achievement-system');
 
 const PORT = process.env.PORT || 3000;
 const DIR = __dirname;
@@ -49,7 +58,7 @@ const DRAFT_PICK_DURATION_MS = 5 * 60 * 1000;
 const DEFAULT_STATS_POINT_REQUIREMENTS = { goals: 1, assists: 1, saves: 2 };
 const MHL_PRO_ADMIN_STEAM_ID = '76561198980566127';
 const MHL_PRO_ADMIN_SESSION_MS = 15 * 60 * 1000;
-const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, showTeams: false, enableBuying: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], trackedGameReports: [], trackedGameSequence: 0, unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
+const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], achievementConfig: { daily: [], weekly: [], base: [], statXp: {}, levelBadgeImage: '' }, playerAchievementProgress: {}, bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, showTeams: false, enableBuying: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], trackedGameReports: [], trackedGameSequence: 0, unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
 
 const pendingTrackedGameIds = data => new Set(
   (Array.isArray(data.trackedGameReports) ? data.trackedGameReports : [])
@@ -1432,6 +1441,8 @@ const BADGE_REQUIREMENT_KEYS = [
   'gamesWith3Goals', 'gamesWith5Goals', 'gamesWith10Goals',
   'gamesWith100PercentGoalPercentage', 'gamesWith100PercentSavePercentage',
   'gamesWith10Saves', 'gamesWith20Saves', 'gamesWith30Saves',
+  'gameWinningGoals', 'goalsAgainst', 'blockedShots', 'hits', 'takeaways', 'giveaways',
+  'faceoffs', 'timeOnIce', 'distanceSkated',
 ];
 const statRequirementValue = (key, value) => {
   if (key === 'timeOnIce' || key === 'distanceSkated') {
@@ -1448,10 +1459,142 @@ const statRequirementValue = (key, value) => {
 };
 const badgeRequirementsFor = requirements => Object.fromEntries(
   BADGE_REQUIREMENT_KEYS.map(key => [key, statRequirementValue(key, requirements && requirements[key])]));
+const ACHIEVEMENT_STAT_KEYS = [...new Set([
+  ...BADGE_REQUIREMENT_KEYS,
+  'gameWinningGoals', 'goalsAgainst', 'blockedShots', 'hits', 'takeaways', 'giveaways',
+  'faceoffs', 'timeOnIce', 'distanceSkated',
+])].filter(key => key !== 'donations');
+const ACHIEVEMENT_COMPONENT_COLLECTIONS = new Set([
+  'badges', 'bannerPoses', 'bannerSprites', 'backgroundSprites',
+  'helmetSprites', 'torsoSprites', 'stickSprites', 'puckSprites', 'borderSprites',
+]);
+const normalizeAchievementConfig = (source, validComponents = null) => {
+  const config = source && typeof source === 'object' && !Array.isArray(source) ? source : {};
+  const componentIsValid = (type, id) => ACHIEVEMENT_COMPONENT_COLLECTIONS.has(type)
+    && (!validComponents || validComponents[type] && validComponents[type].has(id));
+  const normalizeCollection = category => (Array.isArray(config[category])
+    ? config[category] : []).slice(0, 500).map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const type = str(item.rewardComponent && item.rewardComponent.type, 40);
+    const id = str(item.rewardComponent && item.rewardComponent.id, 40);
+    const rewardComponent = componentIsValid(type, id) ? { type, id } : null;
+    return {
+      id: str(item.id, 40) || crypto.randomUUID(),
+      name: str(item.name, 80) || 'Achievement',
+      description: str(item.description, 240),
+      xp: num(item.xp, 1_000_000),
+      requirements: badgeRequirementsFor(item.requirements),
+      requireAllStats: item.requireAllStats !== false,
+      rewardComponent: category === 'base' ? rewardComponent : null,
+    };
+  }).filter(Boolean);
+  const statXpSource = config.statXp && typeof config.statXp === 'object'
+    && !Array.isArray(config.statXp) ? config.statXp : {};
+  const statXp = Object.fromEntries(ACHIEVEMENT_STAT_KEYS.map(key => {
+    const value = Number(statXpSource[key]);
+    return [key, Number.isSafeInteger(value) && value >= 0
+      ? Math.min(value, 10000) : 0];
+  }));
+  const imagePath = str(config.levelBadgeImage, 100);
+  const image = BADGE_UPLOAD_RE.test(imagePath)
+    && uploadExists(imagePath)
+    && isBadgePng(uploadFile(imagePath)) ? imagePath : '';
+  return {
+    daily: normalizeCollection('daily'),
+    weekly: normalizeCollection('weekly'),
+    base: normalizeCollection('base'),
+    statXp,
+    levelBadgeImage: image,
+  };
+};
 const signupValues = signup => ({
   skaterValue: num(signup.skaterValue ?? signup.value, Number.MAX_SAFE_INTEGER),
   goalieValue: num(signup.goalieValue ?? signup.value, Number.MAX_SAFE_INTEGER),
 });
+const playerAchievementProgressFor = (data, signup) => {
+  if (!data.playerAchievementProgress || typeof data.playerAchievementProgress !== 'object'
+      || Array.isArray(data.playerAchievementProgress))
+    data.playerAchievementProgress = {};
+  const progress = ensureProgress(data.playerAchievementProgress[signup.id]);
+  data.playerAchievementProgress[signup.id] = progress;
+  return progress;
+};
+const levelBadgeFor = (data, signup) => {
+  const progress = playerAchievementProgressFor(data, signup);
+  const xp = progress.xp;
+  return {
+    xp,
+    level: levelForXp(xp),
+    levelTier: levelTier(levelForXp(xp)),
+  };
+};
+const achievementComponentIdsFor = data => Object.fromEntries([
+  ['badges', data.badges],
+  ['bannerPoses', data.bannerPoses],
+  ['bannerSprites', data.bannerSprites],
+  ['backgroundSprites', data.backgroundSprites],
+  ['helmetSprites', data.helmetSprites],
+  ['torsoSprites', data.torsoSprites],
+  ['stickSprites', data.stickSprites],
+  ['puckSprites', data.puckSprites],
+  ['borderSprites', data.borderSprites],
+].map(([key, items]) => [
+  key,
+  new Set((Array.isArray(items) ? items : []).map(item => item && item.id).filter(Boolean)),
+]));
+const achievementComponentUnlocked = (data, signup, componentType, componentId) => {
+  const progress = playerAchievementProgressFor(data, signup);
+  const completed = new Set(progress.baseCompletedIds);
+  return (data.achievementConfig.base || []).some(achievement =>
+    achievement.rewardComponent
+      && achievement.rewardComponent.type === componentType
+      && achievement.rewardComponent.id === componentId
+      && completed.has(achievement.id));
+};
+const achievementRewardFor = (data, achievement) => {
+  const reward = achievement && achievement.rewardComponent;
+  if (!reward) return { rewardImage: '', rewardComponentName: '' };
+  const collections = {
+    badges: data.badges,
+    bannerPoses: data.bannerPoses,
+    bannerSprites: data.bannerSprites,
+    backgroundSprites: data.backgroundSprites,
+    helmetSprites: data.helmetSprites,
+    torsoSprites: data.torsoSprites,
+    stickSprites: data.stickSprites,
+    puckSprites: data.puckSprites,
+    borderSprites: data.borderSprites,
+  };
+  const component = (collections[reward.type] || [])
+    .find(item => item && item.id === reward.id);
+  return {
+    rewardImage: component && (component.image || component.previewImage) || '',
+    rewardComponentName: component && component.name || '',
+  };
+};
+const playerAchievementsPayloadFor = (data, signup) => {
+  const progress = playerAchievementProgressFor(data, signup);
+  const reset = resetAchievementPeriods(progress);
+  data.playerAchievementProgress[signup.id] = reset.progress;
+  if (reset.changed) writeData(data);
+  return {
+    xp: reset.progress.xp,
+    level: levelForXp(reset.progress.xp),
+    xpIntoLevel: reset.progress.xp % 10000,
+    xpToNextLevel: 10000 - (reset.progress.xp % 10000),
+    levelTier: levelTier(levelForXp(reset.progress.xp)),
+    levelBadgeImage: data.achievementConfig.levelBadgeImage,
+    achievements: playerAchievementList(
+      data.achievementConfig,
+      reset.progress,
+      trackedStatsFor(data, signup.id),
+    ).map(achievement => ({
+      ...achievement,
+      ...achievementRewardFor(data, achievement),
+    })),
+    notifications: reset.progress.notifications.filter(item => !item.read),
+  };
+};
 const modRosterSnapshot = data => {
   const seenSteamIds = new Set();
   const players = [];
@@ -1578,6 +1721,7 @@ const modRosterSnapshot = data => {
         : [],
       ...signupValues(signup),
       ...trackedStatsFor(data, signup.id),
+      ...levelBadgeFor(data, signup),
       statsAvailable: true,
     });
   }
@@ -1809,7 +1953,7 @@ const playerBannerConfigFor = (data, signup) => {
     if (!id) continue;
     const sprite = (data[collection] || []).find(item => item.id === id);
     if (!sprite || !sprite.image || (poseBound && sprite.poseId !== config.poseId)
-        || (!poseBound && sprite.poseId) || !badgeIsUnlocked(data, signup, sprite))
+        || (!poseBound && sprite.poseId) || !badgeIsUnlocked(data, signup, sprite, collection))
       config[field] = '';
   }
 
@@ -1818,7 +1962,8 @@ const playerBannerConfigFor = (data, signup) => {
   const pairedBackground = torsoName && (data.backgroundSprites || []).find(item =>
     item.poseId === config.poseId && item.image
     && String(item.name || '').trim().toLowerCase() === torsoName);
-  if (pairedBackground && !badgeIsUnlocked(data, signup, pairedBackground))
+  if (pairedBackground
+      && !badgeIsUnlocked(data, signup, pairedBackground, 'backgroundSprites'))
     config.torsoSpriteId = '';
 
   return config;
@@ -1850,6 +1995,7 @@ const playerBannerSignupPayload = (data, signup) => {
     trackedStats: publicTrackedStats(stats),
     season2Points: configuredPointsFor(data, signup, season2Stats),
     season2TrackedStats: publicTrackedStats(season2Stats),
+    ...levelBadgeFor(data, signup),
     donationsStatEnabled: DONATIONS_STAT_ENABLED,
     badgeSlots: equippedBadgeSlotsFor(data, signup),
     badges: badgeCollectionFor(data, signup),
@@ -1892,7 +2038,7 @@ const savePlayerBannerConfig = (data, signup, changes) => {
     const spriteMatchesPose = field === 'borderSpriteId'
       ? sprite && !sprite.poseId
       : sprite && sprite.poseId === pose.id;
-    if (!sprite || !spriteMatchesPose || !sprite.image || !badgeIsUnlocked(data, signup, sprite))
+    if (!sprite || !spriteMatchesPose || !sprite.image || !badgeIsUnlocked(data, signup, sprite, key))
       return { status: 400, error: 'One or more selected player-banner sprites are unavailable.' };
   }
   const torsoId = typeof changes.torsoSpriteId === 'string' ? changes.torsoSpriteId.trim() : '';
@@ -1901,7 +2047,8 @@ const savePlayerBannerConfig = (data, signup, changes) => {
   const pairedBackground = torsoName && (data.backgroundSprites || []).find(item =>
     item.poseId === pose.id && item.image
     && String(item.name || '').trim().toLowerCase() === torsoName);
-  if (pairedBackground && !badgeIsUnlocked(data, signup, pairedBackground))
+  if (pairedBackground
+      && !badgeIsUnlocked(data, signup, pairedBackground, 'backgroundSprites'))
     return { status: 400, error: 'The background paired with this torso is unavailable.' };
   if (changes.badgeSlots !== undefined) {
     if (!Array.isArray(changes.badgeSlots) || changes.badgeSlots.length > 3)
@@ -2452,15 +2599,18 @@ const badgeStageImage = (badge, stageIndex) => {
     if (stages[index].image) return stages[index].image;
   return badge && badge.image || '';
 };
-const badgeProgressFor = (data, signup, badge) => {
+const badgeProgressFor = (data, signup, badge, componentType = 'badges') => {
   const stages = badgeStagesFor(badge);
   const firstStage = stages[0];
-  if (!badge || !firstStage || !badgeStageImage(badge, 0)
+  const achievementUnlocked = badge
+    && achievementComponentUnlocked(data, signup, componentType, badge.id);
+  if (!badge || !firstStage || (!badgeStageImage(badge, 0) && !achievementUnlocked)
       || !matchesPlayerGroupRequirements(data, signup, badge))
     return { unlocked: false, stageIndex: 0 };
   const manuallyGranted = Array.isArray(badge.manualPlayerIds)
     && badge.manualPlayerIds.includes(signup.id);
-  const firstStageUnlocked = manuallyGranted
+  const firstStageUnlocked = achievementUnlocked
+    || manuallyGranted
     || automaticallyGranted(data, signup, badge)
     || statRequirementsMet(data, signup, firstStage.requirements, firstStage.requireAllStats);
   if (!firstStageUnlocked) return { unlocked: false, stageIndex: 0 };
@@ -2476,11 +2626,13 @@ const badgeProgressFor = (data, signup, badge) => {
   }
   return { unlocked: true, stageIndex };
 };
-const badgeIsUnlocked = (data, signup, badge) => badgeProgressFor(data, signup, badge).unlocked;
+const badgeIsUnlocked = (data, signup, badge, componentType = 'badges') =>
+  badgeProgressFor(data, signup, badge, componentType).unlocked;
 const poseIsUnlocked = (data, signup, pose) => {
   if (!pose || !matchesPlayerGroupRequirements(data, signup, pose)) return false;
   if (Array.isArray(pose.manualPlayerIds) && pose.manualPlayerIds.includes(signup.id)) return true;
   return automaticallyGranted(data, signup, pose)
+    || achievementComponentUnlocked(data, signup, 'bannerPoses', pose.id)
     || statRequirementsMet(data, signup, pose.requirements, pose.requireAllStats);
 };
 const unlockedBannerComponentsFor = (data, signup) => {
@@ -2496,7 +2648,7 @@ const unlockedBannerComponentsFor = (data, signup) => {
     });
   };
   (data.badges || []).forEach(badge => {
-    if (badge.image && badgeIsUnlocked(data, signup, badge)) add('badges', badge);
+    if (badge.image && badgeIsUnlocked(data, signup, badge, 'badges')) add('badges', badge);
   });
   (data.bannerPoses || []).forEach(pose => {
     if (poseIsUnlocked(data, signup, pose)) add('pose', pose, pose.id);
@@ -2509,13 +2661,14 @@ const unlockedBannerComponentsFor = (data, signup) => {
   ];
   collections.forEach(([category, collection]) => {
     (data[collection] || []).forEach(sprite => {
-      if (!sprite.image || !badgeIsUnlocked(data, signup, sprite)) return;
+      if (!sprite.image || !badgeIsUnlocked(data, signup, sprite, collection)) return;
       if (category === 'torso') {
         const name = String(sprite.name || '').trim().toLowerCase();
         const pairedBackground = name && (data.backgroundSprites || []).find(background =>
           background.poseId === sprite.poseId
           && String(background.name || '').trim().toLowerCase() === name);
-        if (pairedBackground && !badgeIsUnlocked(data, signup, pairedBackground)) return;
+        if (pairedBackground
+            && !badgeIsUnlocked(data, signup, pairedBackground, 'backgroundSprites')) return;
       }
       add(category, sprite, sprite.poseId);
     });
@@ -2598,9 +2751,10 @@ const bannerStatRankings = (data, currentSignup) => {
   }
   return rankings;
 };
-const badgeCollectionFor = (data, signup) => data.badges
-  .filter(badge => badgeStageImage(badge, badgeStagesFor(badge).length - 1))
-  .map(badge => {
+const badgeCollectionFor = (data, signup) => {
+  const badges = data.badges
+    .filter(badge => badgeStageImage(badge, badgeStagesFor(badge).length - 1))
+    .map(badge => {
     const progress = badgeProgressFor(data, signup, badge);
     const stages = badgeStagesFor(badge);
     const stage = stages[progress.stageIndex] || stages[0];
@@ -2625,7 +2779,26 @@ const badgeCollectionFor = (data, signup) => data.badges
       season2Players: badge.season2Players,
     };
   });
-const playerBannerSpriteFor = (data, signup, sprite) => ({
+  const level = levelBadgeFor(data, signup);
+  badges.push({
+    id: 'mhl-level',
+    name: 'Level',
+    description: 'Your current player level.',
+    image: data.achievementConfig.levelBadgeImage || '',
+    scale: 1,
+    unlocked: true,
+    isLevelBadge: true,
+    level: level.level,
+    levelTier: level.levelTier,
+    requirements: {},
+    requireAllStats: true,
+    allPlayers: true,
+    season1Players: false,
+    season2Players: false,
+  });
+  return badges;
+};
+const playerBannerSpriteFor = (data, signup, sprite, collection) => ({
   id: sprite.id,
   name: sprite.name,
   description: sprite.description,
@@ -2639,11 +2812,11 @@ const playerBannerSpriteFor = (data, signup, sprite) => ({
   allPlayers: sprite.allPlayers,
   season1Players: sprite.season1Players,
   season2Players: sprite.season2Players,
-  unlocked: badgeIsUnlocked(data, signup, sprite),
+  unlocked: badgeIsUnlocked(data, signup, sprite, collection),
 });
 const playerBannerSpritesFor = (data, signup, collection) =>
   (data[collection] || []).filter(sprite => sprite.image)
-    .map(sprite => playerBannerSpriteFor(data, signup, sprite));
+    .map(sprite => playerBannerSpriteFor(data, signup, sprite, collection));
 const equippedBadgeSlotsFor = (data, signup) => {
   const unlocked = new Set(badgeCollectionFor(data, signup).filter(badge => badge.unlocked).map(badge => badge.id));
   const slots = Array.isArray(signup.badgeSlots) ? signup.badgeSlots : [];
@@ -3200,7 +3373,7 @@ function sanitize(d) {
       transform: sanitizeCanvasTransform(source.transform, { x: 334, y: 510, scale: 1 }),
     };
   }).filter(Boolean);
-  const validBadgeIds = new Set(badges.map(badge => badge.id));
+  const validBadgeIds = new Set([...badges.map(badge => badge.id), 'mhl-level']);
   const rawDefaults = rawBannerDefaults;
   const findSpriteId = (items, id) => items.some(item => item.id === id) ? str(id, 40) : '';
   const validLayerKeys = new Set([
@@ -3237,6 +3410,17 @@ function sanitize(d) {
     layerOrder,
     canvasVersion: Number.isSafeInteger(Number(rawDefaults.canvasVersion)) ? Number(rawDefaults.canvasVersion) : 0,
   };
+  const achievementConfig = normalizeAchievementConfig(d.achievementConfig, {
+    badges: new Set(badges.map(item => item.id)),
+    bannerPoses: new Set(bannerPoses.map(item => item.id)),
+    bannerSprites: new Set(bannerSprites.map(item => item.id)),
+    backgroundSprites: new Set(backgroundSprites.map(item => item.id)),
+    helmetSprites: new Set(helmetSprites.map(item => item.id)),
+    torsoSprites: new Set(torsoSprites.map(item => item.id)),
+    stickSprites: new Set(stickSprites.map(item => item.id)),
+    puckSprites: new Set(puckSprites.map(item => item.id)),
+    borderSprites: new Set(borderSprites.map(item => item.id)),
+  });
   signups.forEach(signup => {
     if (!poseIds.has(signup.bannerConfig.poseId)) signup.bannerConfig.poseId = defaultPose.id;
     signup.badgeSlots = [0, 1, 2].map(index => {
@@ -3267,7 +3451,7 @@ function sanitize(d) {
     site, teams, season2Teams, rounds, matches, season2Rounds, season2Matches, players, news, rules, signups, badges, draft, leagueTransferRequests,
     bannedSteamIds, playerListExclusions, season1PlayerIds, playerGroups,
     bannerPoses, bannerSprites, backgroundSprites, helmetSprites, torsoSprites, stickSprites, puckSprites, borderSprites,
-    bannerLayers, bannerDefaults,
+    bannerLayers, bannerDefaults, achievementConfig,
     mhlPro: normalizeMhlPro(d.mhlPro),
     trackedStatsMigrationVersion: num(d.trackedStatsMigrationVersion),
   };
@@ -3339,6 +3523,14 @@ const readData = () => {
     : JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   const data = { ...EMPTY, ...stored };
   data.mhlPro = normalizeMhlPro(stored.mhlPro);
+  data.playerAchievementProgress = stored.playerAchievementProgress
+    && typeof stored.playerAchievementProgress === 'object'
+    && !Array.isArray(stored.playerAchievementProgress)
+    ? stored.playerAchievementProgress : {};
+  data.achievementConfig = normalizeAchievementConfig(
+    stored.achievementConfig,
+    achievementComponentIdsFor(data),
+  );
   let changed = false;
   if (!Array.isArray(stored.season2Teams)) {
     const teams = Array.isArray(stored.teams) ? stored.teams : [];
@@ -3838,6 +4030,7 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
   let ignored = 0;
   let credited = 0;
   let unmatched = 0;
+  let achievementProgressChanged = false;
   const countsFor = signupId => {
     if (!Object.prototype.hasOwnProperty.call(playerStats, signupId) ||
         !playerStats[signupId] || typeof playerStats[signupId] !== 'object')
@@ -3984,6 +4177,29 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
         } else unmatched++;
       }
     }
+
+    if (trackGameStats && report.completed) {
+      const completedGame = game || (data.trackedStatGames || [])
+        .find(item => item && item.id === report.gameId);
+      if (completedGame && completedGame.playerStats) {
+        for (const [signupId, stats] of Object.entries(completedGame.playerStats)) {
+          if (!stats || typeof stats !== 'object') continue;
+          const progress = playerAchievementProgressFor(data, { id: signupId });
+          const wasProcessed = progress.processedGameIds.includes(report.gameId);
+          const result = applyCompletedGame({
+            storedProgress: progress,
+            gameId: report.gameId,
+            gameStats: stats,
+            lifetimeStats: playerStats[signupId] || emptyTrackedStats(),
+            config: data.achievementConfig,
+            timestamp: Date.now(),
+          });
+          data.playerAchievementProgress[signupId] = result.progress;
+          if (!wasProcessed && result.progress.processedGameIds.includes(report.gameId))
+            achievementProgressChanged = true;
+        }
+      }
+    }
   }
 
   if (accepted > 0) {
@@ -3993,10 +4209,16 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
       ? trimTrackedStatGames(data.trackedStatGames, pendingTrackedGameIds(data))
       : [];
   }
-  return { accepted, ignored, credited, unmatched };
+  return { accepted, ignored, credited, unmatched, achievementProgressChanged };
 };
 const applyStatsReports = (data, reports) => {
-  const combined = { accepted: 0, ignored: 0, credited: 0, unmatched: 0 };
+  const combined = {
+    accepted: 0,
+    ignored: 0,
+    credited: 0,
+    unmatched: 0,
+    achievementProgressChanged: false,
+  };
   for (const seasonTwo of [false, true]) {
     const target = seasonTwo ? 'season2' : 'pug';
     const bucketReports = reports.filter(report =>
@@ -4009,6 +4231,8 @@ const applyStatsReports = (data, reports) => {
     combined.ignored += result.ignored;
     combined.credited += result.credited;
     combined.unmatched += result.unmatched;
+    combined.achievementProgressChanged = combined.achievementProgressChanged
+      || result.achievementProgressChanged;
   }
   return combined;
 };
@@ -4094,9 +4318,22 @@ const processLiveTrackedReport = (data, report) => {
         matchNumber: game.matchNumber,
         playedAt: game.playedAt || '',
         target: 'season2',
+        completed: false,
+        blueScore: report.blueScore,
+        redScore: report.redScore,
         events: game.events.slice(offset, offset + 2000),
       });
     }
+    reports.push({
+      gameId: game.id,
+      matchNumber: game.matchNumber,
+      playedAt: game.playedAt || '',
+      target: 'season2',
+      completed: true,
+      blueScore: report.blueScore,
+      redScore: report.redScore,
+      events: [],
+    });
     data.season2TrackedMatches.unshift({
       id: game.id,
       matchNumber: game.matchNumber,
@@ -4118,6 +4355,9 @@ const processLiveTrackedReport = (data, report) => {
       matchNumber: game.matchNumber,
       playedAt: game.playedAt || '',
       target: 'pug',
+      completed: true,
+      blueScore: report.blueScore,
+      redScore: report.redScore,
       events: game.events,
     }]);
     if (result.error) return result;
@@ -4259,7 +4499,7 @@ const importStatsReports = (rawReports, logContext = null) => {
       duplicates: result.ignored,
     });
     writeData(data);
-  } else if (result.accepted > 0) {
+  } else if (result.accepted > 0 || result.achievementProgressChanged) {
     writeData(data);
   }
   return result;
@@ -4950,7 +5190,7 @@ const handleRequest = async (req, res) => {
       const ticket = payload && typeof payload.ticket === 'string' ? payload.ticket : '';
       if (ticket.length < 64 || ticket.length > 8192 || ticket.length % 2 !== 0 ||
           !/^[a-f0-9]+$/i.test(ticket) ||
-          !['load', 'save'].includes(payload.action))
+          !['load', 'save', 'achievements'].includes(payload.action))
         return send(res, 400, { error: 'The in-game banner request is invalid.' });
 
       let steamId;
@@ -4978,6 +5218,8 @@ const handleRequest = async (req, res) => {
         return send(res, 404, { error: 'Could not find one signup linked to this Steam profile.' });
       }
 
+      if (payload.action === 'achievements')
+        return send(res, 200, playerAchievementsPayloadFor(data, signup));
       if (payload.action === 'load')
         return send(res, 200, { signup: playerBannerSignupPayload(data, signup) });
 
@@ -6073,14 +6315,34 @@ const handleRequest = async (req, res) => {
       const badgeSlots = changes.badgeSlots.map(id => id.trim());
       const chosen = badgeSlots.filter(Boolean);
       const signup = matches[0];
+      const availableBadges = badgeCollectionFor(data, signup);
       for (const id of chosen) {
-        const badge = data.badges.find(item => item.id === id);
-        if (!badge || !badgeIsUnlocked(data, signup, badge))
+        const badge = availableBadges.find(item => item.id === id);
+        if (!badge || !badge.unlocked)
           return send(res, 400, { error: 'One or more selected badges are no longer available.' });
       }
       signup.badgeSlots = badgeSlots;
       writeData(data);
       return send(res, 200, { ok: true, badgeSlots: equippedBadgeSlotsFor(data, signup) });
+    }
+    if (p === '/api/player/achievements' && req.method === 'GET') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to view achievements.' });
+      const data = readData();
+      const signup = signupForPlayer(data, player);
+      if (!signup) return send(res, 404, { error: 'Could not find one signup linked to this Steam profile.' });
+      return send(res, 200, playerAchievementsPayloadFor(data, signup));
+    }
+    if (p === '/api/player/achievements/read' && req.method === 'POST') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to update achievement notifications.' });
+      const data = readData();
+      const signup = signupForPlayer(data, player);
+      if (!signup) return send(res, 404, { error: 'Could not find one signup linked to this Steam profile.' });
+      const progress = playerAchievementProgressFor(data, signup);
+      progress.notifications.forEach(notification => { notification.read = true; });
+      writeData(data);
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/player/notifications' && req.method === 'GET') {
       const player = playerSession(req);
@@ -6312,7 +6574,7 @@ const handleRequest = async (req, res) => {
         ? processLiveTrackedReport(data, report)
         : applyStatsReports(data, normalized.reports);
       if (result.error) return send(res, 409, { error: result.error });
-      if (result.changed || result.accepted > 0) writeData(data);
+      if (result.changed || result.accepted > 0 || result.achievementProgressChanged) writeData(data);
       const { changed, ...response } = result;
       return send(res, 200, response);
     }
@@ -6409,7 +6671,7 @@ const handleRequest = async (req, res) => {
       const data = readData();
       const result = applyStatsReports(data, normalized.reports);
       if (result.error) return send(res, 409, { error: result.error });
-      if (result.accepted > 0) writeData(data);
+      if (result.accepted > 0 || result.achievementProgressChanged) writeData(data);
       return send(res, 200, result);
     }
     if (p === '/api/admin/reports/resolve' && req.method === 'POST') {
@@ -6526,6 +6788,7 @@ const handleRequest = async (req, res) => {
         delete data.playerGroups;
         delete data.bannedSteamIds;
         delete data.playerListExclusions;
+        delete data.playerAchievementProgress;
         delete data.trackedStatGames;
         delete data.season2TrackedMatches;
       } else {
@@ -6728,6 +6991,7 @@ const handleRequest = async (req, res) => {
       const trackedStatsEdits = incoming && incoming.trackedStatsEdits;
       const season2TrackedStatsEdits = incoming && incoming.season2TrackedStatsEdits;
       const trackedGameStatsEdits = incoming && incoming.trackedGameStatsEdits;
+      const achievementPlayerEdits = incoming && incoming.achievementPlayerEdits;
       for (const edits of [trackedStatsEdits, season2TrackedStatsEdits]) {
         if (edits !== undefined &&
             (!edits || typeof edits !== 'object' || Array.isArray(edits) ||
@@ -6740,6 +7004,12 @@ const handleRequest = async (req, res) => {
            Array.isArray(trackedGameStatsEdits) ||
            Object.keys(trackedGameStatsEdits).length > 5000)) {
         return send(res, 400, { error: 'Tracked game stat edits are invalid.' });
+      }
+      if (achievementPlayerEdits !== undefined &&
+          (!achievementPlayerEdits || typeof achievementPlayerEdits !== 'object' ||
+           Array.isArray(achievementPlayerEdits) ||
+           Object.keys(achievementPlayerEdits).length > 5000)) {
+        return send(res, 400, { error: 'Achievement player edits are invalid.' });
       }
       const incomingTeamSets = [
         new Set((Array.isArray(incoming && incoming.teams) ? incoming.teams : [])
@@ -6798,6 +7068,7 @@ const handleRequest = async (req, res) => {
       const incomingPlayers = Array.isArray(incoming.players) ? incoming.players : [];
       const clean = sanitize({
         ...incoming,
+        achievementConfig: incoming.achievementConfig || current.achievementConfig,
         signups: requestedSignups,
         players: incomingPlayers.filter(player =>
           !(player && removedExcludedSignupIds.has(player.signupId))),
@@ -6836,6 +7107,10 @@ const handleRequest = async (req, res) => {
       clean.season2ModStatEventIds = Array.isArray(current.season2ModStatEventIds)
         ? current.season2ModStatEventIds
         : [];
+      clean.playerAchievementProgress = current.playerAchievementProgress
+        && typeof current.playerAchievementProgress === 'object'
+        ? JSON.parse(JSON.stringify(current.playerAchievementProgress))
+        : {};
       clean.statsImportLogs = Array.isArray(current.statsImportLogs)
         ? current.statsImportLogs.slice(0, MAX_STATS_IMPORT_LOGS)
         : [];
@@ -6856,6 +7131,16 @@ const handleRequest = async (req, res) => {
         ? current.unclassifiedTrackedGames
         : [];
       const currentSignupIds = new Set(current.signups.map(signup => signup.id));
+      const validAchievementPlayerEdits = Object.entries(achievementPlayerEdits || {}).every(
+        ([signupId, edit]) => currentSignupIds.has(signupId)
+          && edit && typeof edit === 'object' && !Array.isArray(edit)
+          && Number.isSafeInteger(edit.level) && edit.level >= 1
+          && edit.level <= Math.floor(Number.MAX_SAFE_INTEGER / 10000)
+          && Number.isSafeInteger(edit.xpIntoLevel)
+          && edit.xpIntoLevel >= 0 && edit.xpIntoLevel < 10000,
+      );
+      if (!validAchievementPlayerEdits)
+        return send(res, 400, { error: 'Achievement player edits are invalid.' });
       const validStatEdits = edits => Object.entries(edits || {}).every(([signupId, stats]) =>
         currentSignupIds.has(signupId) && stats && typeof stats === 'object' && !Array.isArray(stats) &&
         Object.keys(stats).every(key => TRACKED_STAT_KEYS.has(key)) &&
@@ -6945,11 +7230,20 @@ const handleRequest = async (req, res) => {
       });
       clean.signups = clean.signups.slice(0, 5000);
       const remainingSignupIds = new Set(clean.signups.map(signup => signup.id));
+      for (const signupId of Object.keys(clean.playerAchievementProgress))
+        if (!remainingSignupIds.has(signupId)) delete clean.playerAchievementProgress[signupId];
+      for (const [signupId, edit] of Object.entries(achievementPlayerEdits || {})) {
+        if (!remainingSignupIds.has(signupId)) continue;
+        const progress = ensureProgress(clean.playerAchievementProgress[signupId]);
+        progress.xp = (edit.level - 1) * 10000 + edit.xpIntoLevel;
+        clean.playerAchievementProgress[signupId] = progress;
+      }
       for (const signupId of Object.keys(clean.playerStats))
         if (!remainingSignupIds.has(signupId)) delete clean.playerStats[signupId];
       for (const signupId of Object.keys(clean.season2PlayerStats))
         if (!remainingSignupIds.has(signupId)) delete clean.season2PlayerStats[signupId];
       const badgeIds = new Set(clean.badges.map(badge => badge.id));
+      badgeIds.add('mhl-level');
       for (const signup of clean.signups) {
         signup.badgeSlots = [0, 1, 2].map(index => {
           const badgeId = (signup.badgeSlots || [])[index] || '';
@@ -6993,6 +7287,7 @@ const handleRequest = async (req, res) => {
             badge.image,
             ...(Array.isArray(badge.stages) ? badge.stages.map(stage => stage.image) : []),
           ]),
+          clean.achievementConfig.levelBadgeImage,
           (clean.bannerPoses || []).map(pose => pose.previewImage),
           (clean.bannerSprites || []).map(sprite => sprite.image),
           (clean.backgroundSprites || []).map(sprite => sprite.image),

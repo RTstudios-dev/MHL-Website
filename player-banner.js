@@ -266,6 +266,30 @@
         ? badgeScaleRatio * clampScale((Number(badge.scale) || 1) * (transform.scale / badgeScaleRatio))
         : 0;
       if (badge) {
+        const frameSize = badgeFrameSize * transform.scale;
+        if (badge.isLevelBadge) {
+          const levelSize = badgeImageSize * badgeScale;
+          const levelBadge = document.createElement('div');
+          levelBadge.className = `player-banner-level-badge level-tier-${badge.levelTier || 'blue-gold'}`;
+          levelBadge.dataset.layerKey = `badge-slot:${index}`;
+          levelBadge.style.zIndex = '200';
+          levelBadge.style.left = `${transform.x + (frameSize - levelSize) / 2}px`;
+          levelBadge.style.top = `${transform.y + (frameSize - levelSize) / 2}px`;
+          levelBadge.style.width = `${levelSize}px`;
+          levelBadge.style.height = `${levelSize}px`;
+          if (badge.image) {
+            const border = document.createElement('img');
+            border.src = badge.image;
+            border.alt = '';
+            border.setAttribute('aria-hidden', 'true');
+            levelBadge.append(border);
+          }
+          const level = document.createElement('span');
+          level.textContent = String(Math.max(1, Number(badge.level) || 1));
+          levelBadge.append(level);
+          canvas.append(levelBadge);
+          continue;
+        }
         const image = document.createElement('img');
         image.className = 'player-banner-image';
         image.src = badge.image;
@@ -273,7 +297,6 @@
         image.setAttribute('aria-hidden', 'true');
         image.dataset.layerKey = `badge-slot:${index}`;
         image.style.zIndex = '200';
-        const frameSize = badgeFrameSize * transform.scale;
         const sizeBadge = () => {
           if (!image.naturalWidth || !image.naturalHeight) return;
           const imageWidth = image.naturalWidth * badgeScale;
