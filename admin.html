@@ -1691,7 +1691,7 @@ const MHLA = (() => {
         onchange: e => { t.captainSignupId = e.target.value; touch(); draw(); },
       },
         h('option', { value: '', selected: !t.captainSignupId }, 'Choose captain'),
-        D.signups.map(signup => {
+        D.signups.filter(signup => !signup.pugOnly).map(signup => {
           const usedByOther = D.season2Teams.some(other => other !== t && other.captainSignupId === signup.id);
           const accountLabel = signup.steamId ? '' : ' (Steam sign-in required)';
           return h('option', {
@@ -2665,7 +2665,7 @@ const MHLA = (() => {
     D.site = D.site || {};
     D.draft = D.draft || { active: false, manualOrder: false, order: [], nextIndex: 0, picks: [] };
     D.draft.picks = Array.isArray(D.draft.picks) ? D.draft.picks : [];
-    const allSignups = [...D.signups];
+    const allSignups = D.signups.filter(signup => !signup.pugOnly);
     const normalizedSearch = signupSearch.trim().toLocaleLowerCase();
     const signupSearchText = signup => [
       signup.name, signup.discord, signup.steam, signup.position, teamName(signup.team, 'season2'),
@@ -2675,7 +2675,7 @@ const MHLA = (() => {
     const averageValueFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
     const averageValue = key => {
       const valueOf = (signup, valueKey) => Number(signup[valueKey] ?? signup.value) || 0;
-      const eligible = D.signups.filter(signup => key === 'goalieValue'
+      const eligible = allSignups.filter(signup => key === 'goalieValue'
         ? signup.position === 'Goalie'
         : signup.position !== 'Goalie');
       if (!eligible.length) return '—';

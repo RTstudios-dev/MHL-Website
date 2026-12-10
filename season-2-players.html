@@ -19,8 +19,9 @@
 .signup-person{display:flex;align-items:center;gap:12px;min-width:0}
 .signup-person img,.avatar{width:42px;height:42px;flex:none;object-fit:cover;border:1px solid var(--line);border-radius:50%;background:var(--paper)}
 .avatar{display:grid;place-items:center;color:var(--gold);font-family:var(--disp);font-size:22px}
-.signup-wrap{overflow:visible}
+.signup-wrap{width:100%;overflow:visible}
 .signup-table{width:100%;min-width:0;table-layout:fixed}
+.signup-table.has-action{width:100%;min-width:100%}
 .signup-table th,.signup-table td{padding-right:7px;padding-left:7px;overflow-wrap:anywhere}
 .signup-table th{white-space:normal}
 .signup-table.has-action th:last-child,.signup-table.has-action td:last-child{width:130px}
@@ -32,8 +33,8 @@
 .signup-table.has-action th:nth-child(6),.signup-table.has-action td:nth-child(6){width:10%}
 .signup-table .name-cell{min-width:0}
 .signup-table .signup-person b{min-width:0;overflow-wrap:break-word}
-.signup-table .edit-cell{width:1%;white-space:nowrap}
-.signup-actions{display:flex;flex-wrap:wrap;gap:6px}
+.signup-table .edit-cell{width:1%;white-space:nowrap;text-align:right}
+.signup-actions{display:flex;width:100%;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 .own-signup .signup-table.has-action th:last-child,.own-signup .signup-table.has-action td:last-child{width:160px}
 .signup-table .value-cell{font-family:var(--disp);font-size:24px;color:var(--gold)}
 .pick-btn[disabled]{opacity:.45;cursor:default}
@@ -88,19 +89,28 @@
 .season2-team-empty{margin:4px 0 0;color:var(--muted);font-size:12px}
 .unvalued-players{margin-top:28px}
 .unvalued-players>h2{margin:0 0 12px;font-family:var(--disp);font-size:clamp(22px,3vw,30px);font-weight:500}
-@media(max-width:1280px){.signup-table .name-cell{grid-column:1/-1}}
+@media(min-width:701px) and (max-width:1280px){
+  .signup-table.has-action tbody tr{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) minmax(110px,auto)}
+  .signup-table.has-action tbody td{grid-column:auto}
+  .signup-table.has-action tbody td.name-cell{grid-column:1/-1}
+  .signup-table.has-action tbody td:nth-child(2){grid-column:auto}
+  .signup-table.has-action tbody td.edit-cell{grid-column:6;align-items:flex-end;text-align:right}
+}
 @media(max-width:700px){
-  .signup-table,.signup-table tbody{display:block;width:100%;min-width:0}
-  .signup-table thead{display:none}
-  .signup-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:0 12px;border-bottom:1px solid var(--line)}
-  .signup-table tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:10px 4px;text-align:left;border:0}
-  .signup-table tbody td::before{content:attr(data-label);margin-bottom:4px;color:var(--muted);font-family:var(--body);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
-  .signup-table .name-cell{grid-column:1/-1}
-  .signup-table .edit-cell{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:8px;width:auto;padding-top:12px;border-top:1px solid var(--line)}
-  .signup-table .edit-cell::before{margin:0 auto 0 0}
-  .signup-table .signup-person{gap:8px}
-  .signup-table .signup-person img,.signup-table .avatar{width:34px;height:34px}
-  .signup-table .value-cell{font-size:20px}
+  .tbl.signup-table,.tbl.signup-table tbody{display:block;width:100%;min-width:0}
+  .tbl.signup-table thead{display:none}
+  .tbl.signup-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:0 12px;border-bottom:1px solid var(--line)}
+  .tbl.signup-table tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:10px 4px;text-align:left;border:0}
+  .tbl.signup-table tbody td:nth-child(2){grid-column:auto}
+  .tbl.signup-table tbody td::before{content:attr(data-label);margin-bottom:4px;color:var(--muted);font-family:var(--body);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+  .tbl.signup-table .name-cell{grid-column:1/-1}
+  .tbl.signup-table.has-action{min-width:0}
+  .tbl.signup-table .edit-cell{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:8px;width:auto;padding-top:12px;border-top:1px solid var(--line)}
+  .tbl.signup-table .edit-cell::before{margin:0 auto 0 0}
+  .tbl.signup-table .signup-actions{width:auto;margin-left:auto}
+  .tbl.signup-table .signup-person{gap:8px}
+  .tbl.signup-table .signup-person img,.tbl.signup-table .avatar{width:34px;height:34px}
+  .tbl.signup-table .value-cell{font-size:20px}
 }
 @media(max-width:560px){.draft-team-overlay{max-height:78vh;padding:5px 36px 5px 5px}.draft-team-overlay.is-collapsed{transform:translateX(calc(-100% + 34px)) translateY(-50%)}.draft-team-toggle{width:34px}.draft-team-card .season2-team-avatar,.draft-team-card .season2-team-avatar img{width:28px;height:28px}.draft-team-card .season2-team-player-value{font-size:9px}.draft-team-card .season2-team-player-hours{font-size:8px}.sortbar{align-items:flex-start;flex-direction:column}.sortbar label{width:100%;align-items:flex-start;flex-direction:column}.sortbar select{width:100%}.cap-banner{grid-template-columns:1fr}}
 </style>
@@ -339,7 +349,7 @@
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
     const pickedSignupIds = new Set(draftState.pickedSignupIds || []);
-    const allSignups = signups();
+    const allSignups = signups().filter(player => !player.pugOnly);
     const availableSignups = allSignups.filter(player =>
       !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
     const filteredSignups = allSignups.filter(player => {
@@ -543,6 +553,11 @@
         return;
       }
       if (!response.ok) throw new Error(result.error || 'Could not load your entry.');
+      if (result.signup.pugOnly) {
+        ownSignupId = '';
+        ownHost.innerHTML = '<a class="btn sign-in-entry" href="/sign-up">Sign Up for season 2</a>';
+        return;
+      }
       ownSignupId = result.signup.id;
       ownHost.innerHTML = `<div class="tbl-wrap signup-wrap"><table class="tbl signup-table has-action">${tableHead(true)}
         <tbody><tr>${playerCells(result.signup)}<td class="edit-cell" data-label="Actions"><a class="btn" href="/player-login">Edit</a></td></tr></tbody>

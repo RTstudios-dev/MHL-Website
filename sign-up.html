@@ -176,7 +176,10 @@
       const profileUrl = /^\d{17}$/.test(player.steamId)
         ? `https://steamcommunity.com/profiles/${player.steamId}`
         : player.profileUrl;
-      if (!steamField.value || loginStatus === 'connected') steamField.value = profileUrl;
+      if (!steamField.value || loginStatus === 'connected') {
+        steamField.value = profileUrl;
+        steamIdInput.value = player.steamId;
+      }
       updateSteamIdField();
       steamStatus.textContent = 'Steam profile added. You can change the link if needed.';
     } catch (error) {

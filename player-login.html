@@ -119,6 +119,27 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
         </div>
       </section>
       <a class="signup-link" id="signupLink" href="/sign-up" hidden>Sign up for Season 2</a>
+      <form class="player-edit" id="pugLinkForm" hidden>
+        <section class="profile-signup-section">
+          <h3>PUG stat tracking</h3>
+          <p>Link your Steam account with your in-game name and position. This does not sign you up for Season 2.</p>
+          <div class="profile-signup-fields">
+            <label>In-game name
+              <input name="name" type="text" maxlength="40" required>
+            </label>
+            <label>Position
+              <select name="position" required>
+                <option value="Goalie">Goalie</option>
+                <option value="Attacker">Attacker</option>
+                <option value="Defender">Defender</option>
+                <option value="Flexible">Flexible</option>
+              </select>
+            </label>
+          </div>
+          <button class="btn" type="submit">Link Steam for PUG stats</button>
+          <p class="player-status" id="pugLinkStatus" role="status" aria-live="polite"></p>
+        </section>
+      </form>
       <form class="player-edit" id="edit" hidden>
         <section class="profile-signup-section">
           <h3>Other Details</h3>
@@ -166,6 +187,8 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
 <script>
 (() => {
   const form = document.getElementById('edit');
+  const pugLinkForm = document.getElementById('pugLinkForm');
+  const pugLinkStatus = document.getElementById('pugLinkStatus');
   const steamStatus = document.getElementById('steamStatus');
   const loginPanel = document.getElementById('loginPanel');
   const login = document.getElementById('steamLogin');
@@ -233,7 +256,7 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
     }
     renderPlayerCard(signup);
     profileBannerEmpty.hidden = Boolean(signup);
-    openBannerEditor.hidden = !signup;
+    openBannerEditor.hidden = !signup || signup.pugOnly;
     pageHeading.hidden = true;
     profileSummary.hidden = false;
     fitPlayerBanner();
@@ -272,6 +295,7 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
       const session = await sessionResponse.json();
       if (!session.authenticated) {
         form.hidden = true;
+        pugLinkForm.hidden = true;
         pageHeading.hidden = false;
         profileSummary.hidden = true;
         loginPanel.hidden = false;
@@ -290,9 +314,12 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
       const result = await response.json();
       if (response.status === 404) {
         form.hidden = true;
+        pugLinkForm.hidden = false;
         signupLink.hidden = false;
         profileStats.hidden = true;
-        steamStatus.textContent = result.error || 'No signup was found for this Steam profile.';
+        pugLinkForm.elements.namedItem('name').value = '';
+        pugLinkForm.elements.namedItem('position').value = 'Attacker';
+        steamStatus.textContent = 'Your Steam account is signed in. Add your in-game name and position to appear in PUG player stats.';
         steamStatus.hidden = false;
         return;
       }
@@ -300,6 +327,22 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
 
       const signup = result.signup;
       showProfile(signup, session);
+      if (signup.pugOnly) {
+        form.hidden = true;
+        pugLinkForm.hidden = false;
+        pugLinkForm.elements.namedItem('name').value = signup.name || '';
+        pugLinkForm.elements.namedItem('position').value = signup.position || 'Attacker';
+        signupLink.hidden = false;
+        profileStats.hidden = false;
+        statsSeasonSwitch.querySelector('[data-season="season2"]').hidden = true;
+        steamStatus.textContent = 'Your Steam account is linked for PUG stat tracking. Use the separate signup form to join Season 2.';
+        steamStatus.hidden = false;
+        selectStatsSeason('pug');
+        return;
+      }
+
+      pugLinkForm.hidden = true;
+      statsSeasonSwitch.querySelector('[data-season="season2"]').hidden = false;
       form.elements.namedItem('hours').value = signup.hours;
       form.elements.namedItem('position').value = signup.position;
       currentPhoto = signup.photo || '';
@@ -311,6 +354,7 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
       selectStatsSeason('pug');
     } catch (error) {
       form.hidden = true;
+      pugLinkForm.hidden = true;
       signupLink.hidden = true;
       profileStats.hidden = true;
       if (currentSession) showProfile(null, currentSession);
@@ -352,6 +396,34 @@ body .profile-summary{border:0;border-radius:0;background:transparent;box-shadow
     } catch (error) {
       steamStatus.textContent = error.message || 'Sign out failed. Please try again.';
       logout.disabled = false;
+    }
+  });
+
+  pugLinkForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = pugLinkForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    pugLinkStatus.textContent = 'Saving...';
+    pugLinkStatus.className = 'player-status';
+    try {
+      const response = await fetch('/api/player/pug-profile', {
+        method: currentSignup && currentSignup.pugOnly ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: pugLinkForm.elements.namedItem('name').value,
+          position: pugLinkForm.elements.namedItem('position').value,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not link your Steam account for PUG stats.');
+      await loadSignup();
+      pugLinkStatus.textContent = 'Your Steam account is linked for PUG stat tracking.';
+      pugLinkStatus.className = 'player-status success';
+    } catch (error) {
+      pugLinkStatus.textContent = error.message || 'Could not save your player details.';
+      pugLinkStatus.className = 'player-status error';
+    } finally {
+      submit.disabled = false;
     }
   });
 

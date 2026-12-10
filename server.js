@@ -1763,7 +1763,7 @@ const draftPrice = signup => {
 };
 const normalizeDraft = (raw, teams, signups) => {
   const teamIds = new Set(teams.map(team => team.id));
-  const signupIds = new Set(signups.map(signup => signup.id));
+  const signupIds = new Set(signups.filter(signup => !signup.pugOnly).map(signup => signup.id));
   const picked = new Set(), picks = [];
   for (const pick of Array.isArray(raw && raw.picks) ? raw.picks : []) {
     const teamId = str(pick && pick.teamId, 40), signupId = str(pick && pick.signupId, 40);
@@ -1862,7 +1862,8 @@ const currentDraftTurn = (data, draft) => {
   const picked = new Set([...draft.picks.map(pick => pick.signupId), ...pendingBuys]);
   const captains = new Set(data.season2Teams.map(team => team.captainSignupId).filter(Boolean));
   const available = data.signups.filter(signup =>
-    !signup.team && !picked.has(signup.id) && !captains.has(signup.id) && draftPrice(signup) > 0);
+    !signup.pugOnly && !signup.team && !picked.has(signup.id) &&
+    !captains.has(signup.id) && draftPrice(signup) > 0);
   if (!available.length) return null;
   if (data.season2Teams.length && data.season2Teams.every(team => draftBudget(data, draft, team.id) === 0)) return null;
   const cheapest = Math.min(...available.map(draftPrice));
@@ -1989,6 +1990,7 @@ const playerBannerSignupPayload = (data, signup) => {
   const bannerConfig = playerBannerConfigFor(data, signup);
   return {
     id: signup.id, discord: signup.discord, name: signup.name, steam: signup.steam,
+    pugOnly: signup.pugOnly === true,
     hours: signup.hours, position: signup.position, captain: signup.captain,
     europeanLeagueAcknowledgement: signup.europeanLeagueAcknowledgement === true,
     photo: signup.photo, cardArtwork: signup.cardArtwork || '', team: signup.team, teamName: team ? team.name : '',
@@ -3173,7 +3175,8 @@ function sanitize(d) {
     }),
     bannerNotificationState: sanitizeBannerNotificationState(p.bannerNotificationState),
     ...signupValues(p),
-  })).filter(p => p.discord && p.name);
+    pugOnly: p.pugOnly === true,
+  })).filter(p => p.name && (p.discord || p.pugOnly));
   const signupIds = new Set(signups.map(signup => signup.id));
   const bannedSteamIds = [...new Set((Array.isArray(d.bannedSteamIds) ? d.bannedSteamIds : [])
     .map(value => String(value || '').trim())
@@ -3442,7 +3445,8 @@ function sanitize(d) {
   }
   const draft = normalizeDraft(d.draft, season2Teams, signups);
   const signupById = new Map(signups.map(signup => [signup.id, signup]));
-  draft.picks.forEach(pick => { signupById.get(pick.signupId).team = pick.teamId; });
+  if (draft.active)
+    draft.picks.forEach(pick => { signupById.get(pick.signupId).team = pick.teamId; });
   syncSignupPlayers({ players, signups });
   const leagueTransferRequests = normalizeTransferRequests({
     season2Teams,
@@ -6033,7 +6037,7 @@ const handleRequest = async (req, res) => {
       catch { return send(res, 400, { error: 'Invalid buy request.' }); }
       const signup = data.signups.find(item => item.id === str(body.signupId, 40));
       if (!signup) return send(res, 404, { error: 'That player could not be found.' });
-      if (signup.team || data.season2Teams.some(item => item.captainSignupId === signup.id))
+      if (signup.pugOnly || signup.team || data.season2Teams.some(item => item.captainSignupId === signup.id))
         return send(res, 409, { error: 'That player is no longer available to buy.' });
       if (data.leagueTransferRequests.some(request =>
         request.type === 'buy' && request.signupId === signup.id && request.status === 'pending_admin'))
@@ -6241,7 +6245,7 @@ const handleRequest = async (req, res) => {
         return data.season2Teams.find(team => team.id === teamId && team.captainSignupId);
       }).find(Boolean);
       const complete = draft.active && (!turn || teams.every(team => team.remainingBudget === 0)
-        || data.signups.every(item => item.team || data.season2Teams.some(team => team.captainSignupId === item.id)
+        || data.signups.filter(item => !item.pugOnly).every(item => item.team || data.season2Teams.some(team => team.captainSignupId === item.id)
           || pendingBuys.has(item.id) || draft.picks.some(pick => pick.signupId === item.id)));
       return send(res, 200, {
         active: draft.active,
@@ -6284,6 +6288,7 @@ const handleRequest = async (req, res) => {
       if (turn.team.id !== captainTeam.id) return send(res, 409, { error: 'It is not your team’s turn to pick.' });
       const signup = data.signups.find(item => item.id === selectedId);
       if (!signup) return send(res, 404, { error: 'That signup could not be found.' });
+      if (signup.pugOnly) return send(res, 409, { error: 'PUG-only players cannot be drafted unless they submit a Season 2 signup.' });
       if (signup.team) return send(res, 409, { error: 'That player is already assigned to a team.' });
       if (data.season2Teams.some(team => team.captainSignupId === signup.id)) return send(res, 409, { error: 'Team captains cannot be drafted.' });
       if (draft.picks.some(pick => pick.signupId === signup.id)) return send(res, 409, { error: 'That player has already been drafted.' });
@@ -6422,6 +6427,57 @@ const handleRequest = async (req, res) => {
         donationsStatEnabled: DONATIONS_STAT_ENABLED,
         signup: playerBannerSignupPayload(data, signup),
       });
+    }
+    if (p === '/api/player/pug-profile' && ['POST', 'PUT'].includes(req.method)) {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with Steam to link your player profile.' });
+      let changes;
+      try { changes = JSON.parse(await readBody(req, 2_000) || '{}'); } catch {
+        return send(res, 400, { error: 'Player details are invalid.' });
+      }
+      const name = str(changes.name, 40);
+      const position = changes.position;
+      if (!name || !['Goalie', 'Attacker', 'Defender', 'Flexible'].includes(position))
+        return send(res, 400, { error: 'Enter your in-game name and position.' });
+      const data = readData();
+      if (data.bannedSteamIds.includes(player.steamId))
+        return send(res, 403, { error: 'This Steam account cannot be linked. Contact league staff if you believe this is a mistake.' });
+      const profileKey = steamKey(player.profileUrl);
+      const matches = data.signups.filter(signup =>
+        (player.steamId && signup.steamId === player.steamId) ||
+        (profileKey && steamKey(signup.steam) === profileKey));
+      if (matches.length > 1)
+        return send(res, 409, { error: 'More than one player is linked to this Steam profile. Please ask league staff for help.' });
+      const existing = matches[0];
+      if (existing && !existing.pugOnly)
+        return send(res, 409, { error: 'This Steam account already has a Season 2 signup.' });
+      if (!existing && data.signups.length >= 5000)
+        return send(res, 409, { error: 'The player list is currently full. Please contact league staff.' });
+      const signup = existing || {
+        id: crypto.randomUUID(),
+        discord: '',
+        steam: player.profileUrl,
+        steamId: player.steamId,
+        name,
+        hours: 0,
+        position,
+        captain: 'No',
+        europeanLeagueAcknowledgement: false,
+        team: '',
+        photo: '',
+        cardArtwork: '',
+        skaterValue: 0,
+        goalieValue: 0,
+        pugOnly: true,
+        bannerConfig: sanitizeBannerConfig({ poseId: data.bannerDefaults.poseId }),
+      };
+      signup.name = name;
+      signup.position = position;
+      signup.pugOnly = true;
+      if (!existing) data.signups.push(signup);
+      syncSignupPlayers(data);
+      writeData(data);
+      return send(res, existing ? 200 : 201, { ok: true, signupId: signup.id });
     }
     if (p === '/api/player/signup' && req.method === 'PUT') {
       const player = playerSession(req);
@@ -6735,7 +6791,8 @@ const handleRequest = async (req, res) => {
         : [];
       data.draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
       const signupsById = new Map(data.signups.map(signup => [signup.id, signup]));
-      data.draft.picks.forEach(pick => { signupsById.get(pick.signupId).team = pick.teamId; });
+      if (data.draft.active)
+        data.draft.picks.forEach(pick => { signupsById.get(pick.signupId).team = pick.teamId; });
       if (syncSignupPlayers(data)) writeData(data);
       const connectedSteamAccounts = new Set();
       const addConnectedSteamAccount = (profile, steamId = '') => {
@@ -6908,7 +6965,7 @@ const handleRequest = async (req, res) => {
         if (request.type === 'buy') {
           const signup = data.signups.find(item => item.id === request.signupId);
           const team = data.season2Teams.find(item => item.id === request.fromTeamId);
-          if (!signup || !team || signup.team ||
+          if (!signup || signup.pugOnly || !team || signup.team ||
               draftPrice(signup) <= 0 ||
               data.season2Teams.some(item => item.captainSignupId === signup.id) ||
               data.leagueTransferRequests.some(item => item.id !== request.id && item.type === 'buy'
@@ -7278,7 +7335,8 @@ const handleRequest = async (req, res) => {
         }, clean.season2Teams, clean.signups);
       }
       const signupsById = new Map(clean.signups.map(signup => [signup.id, signup]));
-      clean.draft.picks.forEach(pick => { signupsById.get(pick.signupId).team = pick.teamId; });
+      if (clean.draft.active)
+        clean.draft.picks.forEach(pick => { signupsById.get(pick.signupId).team = pick.teamId; });
       syncSignupPlayers(clean);
       writeData(clean);
       // delete uploads nothing uses anymore
@@ -7352,14 +7410,18 @@ const handleRequest = async (req, res) => {
       if (player && player.lookupFailed && profileKey === steamKey(player.profileUrl)) {
         return send(res, 503, { error: 'Steam could not resolve your profile link right now. Please try Steam sign-in again or enter your profile URL manually.' });
       }
-      if (data.signups.some(existing => (steamId && signupSteamId(existing) === steamId) ||
+      const existingPugOnly = data.signups.find(existing => existing.pugOnly &&
+        ((steamId && signupSteamId(existing) === steamId) ||
+          (profileKey && steamKey(existing.steam) === profileKey)));
+      if (data.signups.some(existing => existing !== existingPugOnly &&
+          ((steamId && signupSteamId(existing) === steamId) ||
           String(existing.discord || '').trim().toLowerCase() === discordKey ||
-          (profileKey && steamKey(existing.steam) === profileKey))) {
+          (profileKey && steamKey(existing.steam) === profileKey)))) {
         return send(res, 409, { error: 'You have already signed up. Sign in on Player Login using the Steam account on your signup; if it cannot find your signup, ask staff via Discord.' });
       }
-      if (data.signups.length >= 5000) return send(res, 409, { error: 'Signups are currently full. Please contact the league administrator.' });
+      if (!existingPugOnly && data.signups.length >= 5000) return send(res, 409, { error: 'Signups are currently full. Please contact the league administrator.' });
       const entry = {
-        id: crypto.randomUUID(),
+        id: existingPugOnly ? existingPugOnly.id : crypto.randomUUID(),
         discord,
         steam,
         steamId,
@@ -7373,11 +7435,15 @@ const handleRequest = async (req, res) => {
         cardArtwork: okImage(signup.cardArtwork) ? signup.cardArtwork : '',
         skaterValue: 0,
         goalieValue: 0,
-        bannerConfig: sanitizeBannerConfig({ poseId: data.bannerDefaults.poseId }),
+        pugOnly: false,
+        bannerConfig: existingPugOnly
+          ? existingPugOnly.bannerConfig
+          : sanitizeBannerConfig({ poseId: data.bannerDefaults.poseId }),
       };
-      data.signups.push(entry);
+      if (existingPugOnly) Object.assign(existingPugOnly, entry);
+      else data.signups.push(entry);
       writeData(data);
-      return send(res, 201, { ok: true });
+      return send(res, existingPugOnly ? 200 : 201, { ok: true });
     }
     if (p === '/api/admin/badge-upload' && req.method === 'POST') {
       if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });

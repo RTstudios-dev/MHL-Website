@@ -314,6 +314,7 @@
   const filtered = () => {
     const query = search.trim().toLocaleLowerCase();
     return P.filter(player => {
+      if (source === 'season2' && player.pugOnly) return false;
       const flexible = String(player.position || '').toLocaleLowerCase() === 'flexible';
       const matchesPosition = filter === 'all' || flexible || (filter === 'goalie' ? player.goalie : !player.goalie);
       const matchesSearch = !query || [player.name, player.discord, player.position, player.t && player.t.name]
@@ -352,10 +353,11 @@
       || valueForCurrentFilter(y) - valueForCurrentFilter(x)
       || compareName(x, y));
   };
+  const hasPlayersForSource = () => P.some(player => source !== 'season2' || !player.pugOnly);
 
   function leaders() {
     if (!filtered().length) {
-      $('leaders').innerHTML = P.length
+      $('leaders').innerHTML = hasPlayersForSource()
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
         : MHL.empty('No Season 2 players yet', 'Season 2 signups appear here once they are added.');
       return;
@@ -383,7 +385,7 @@
     $('allBlock').hidden = false;
     const rows = rank();
     if (!rows.length) {
-      $('all').innerHTML = P.length
+      $('all').innerHTML = hasPlayersForSource()
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
         : MHL.empty('No Season 2 players yet', 'Season 2 signups appear here once they are added.');
       return;
