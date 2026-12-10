@@ -348,11 +348,11 @@
     drawTeamsBoard();
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
-    const pickedSignupIds = new Set(draftState.pickedSignupIds || []);
-    const allSignups = signups().filter(player => !player.pugOnly);
-    const availableSignups = allSignups.filter(player =>
-      !player.team && !captainIds.has(player.id) && draftPrice(player) > 0);
-    const filteredSignups = allSignups.filter(player => {
+    const seasonSignups = signups().filter(player => !player.pugOnly);
+    const unassignedSignups = seasonSignups.filter(player => !player.team);
+    const availableSignups = unassignedSignups.filter(player =>
+      !captainIds.has(player.id) && draftPrice(player) > 0);
+    const filteredSignups = unassignedSignups.filter(player => {
       const position = String(player.position || '').toLocaleLowerCase();
       const matchesPosition = signupFilter === 'all' || (signupFilter === 'goalie'
         ? position === 'goalie' || position === 'flexible'
@@ -361,8 +361,7 @@
         player.name, player.discord, player.position,
         (teams.find(team => team.id === player.team) || {}).name,
       ].some(value => String(value || '').toLocaleLowerCase().includes(query));
-      const pickedAndAssigned = !!player.team && pickedSignupIds.has(player.id);
-      return player.id !== ownSignupId && !pickedAndAssigned && matchesPosition && matchesSearch;
+      return player.id !== ownSignupId && matchesPosition && matchesSearch;
     });
     const byName = (a, b) => a.name.localeCompare(b.name) || a.discord.localeCompare(b.discord);
     const valueOf = player => signupFilter === 'goalie'
@@ -380,7 +379,7 @@
     const unvaluedPlayers = filteredSignups.filter(player => draftPrice(player) <= 0);
     list.sort(sorters[select.value]);
     unvaluedPlayers.sort(sorters[select.value]);
-    const totalSignups = allSignups.length;
+    const totalSignups = seasonSignups.length;
     const averageValue = key => {
       const valueOf = (player, valueKey) => Number(player[valueKey] ?? player.value) || 0;
       const eligible = availableSignups.filter(player => key === 'goalieValue'
@@ -394,10 +393,12 @@
     if (!list.length && !unvaluedPlayers.length) {
       host.innerHTML = query
         ? MHL.empty('No players match your search', 'Try another player name, Discord username, position or team.')
-        : signupFilter !== 'all' && allSignups.length
+        : signupFilter !== 'all' && unassignedSignups.length
           ? MHL.empty('No players match your filter', 'Try another player filter.')
-        : allSignups.length
+        : unassignedSignups.length
           ? MHL.empty('No players to show', 'Try changing your player filter.')
+        : totalSignups
+          ? MHL.empty('All Season 2 players are assigned', 'Players with a team are hidden from this list.')
           : MHL.empty('No Season 2 signups yet', 'Use Sign Up Here to add the first player.');
       return;
     }
