@@ -19,6 +19,7 @@
 </main>
 </div>
 <script src="/site.js"></script>
+<script src="/player-banner.js"></script>
 <script>
 (() => {
   const host = document.getElementById('transfersHost');
@@ -54,6 +55,44 @@
   const teamIdentity = (team, className = 'transfer-team-identity') => team
     ? `<span class="${className}">${MHL.badge(team)}<strong>${esc(team.name || 'Unknown team')}</strong></span>`
     : '';
+  const playerBannerCard = (player, className = 'transfer-request-player') => {
+    const card = document.createElement('figure');
+    card.className = className;
+    const name = player.name || 'Unknown player';
+    card.innerHTML = `<div class="transfer-request-player-banner-frame" role="img" aria-label="${esc(name)} player banner">
+      <div class="transfer-request-player-banner-canvas"></div>
+    </div><figcaption class="transfer-request-player-caption">${esc(name)}</figcaption>`;
+    const frame = card.querySelector('.transfer-request-player-banner-frame');
+    const canvas = card.querySelector('.transfer-request-player-banner-canvas');
+    if (player.banner) window.MHLPlayerBanner.render(frame, canvas, player.banner);
+    else {
+      const missing = document.createElement('span');
+      missing.className = 'transfer-request-banner-missing';
+      missing.textContent = 'Banner unavailable';
+      frame.append(missing);
+    }
+    return card;
+  };
+  const requestTeam = (team, fallbackName, players) => {
+    const section = document.createElement('section');
+    section.className = 'transfer-request-team';
+    const heading = document.createElement('div');
+    heading.className = 'transfer-request-team-heading';
+    heading.innerHTML = team
+      ? teamIdentity(team)
+      : `<strong>${esc(fallbackName || 'Unknown team')}</strong>`;
+    const playerList = document.createElement('div');
+    playerList.className = 'transfer-request-players';
+    if (players.length) players.forEach(player => playerList.append(playerBannerCard(player)));
+    else {
+      const empty = document.createElement('p');
+      empty.className = 'help';
+      empty.textContent = 'No player details are available.';
+      playerList.append(empty);
+    }
+    section.append(heading, playerList);
+    return section;
+  };
   const playerResultButton = player => {
     const name = player.name || 'Unnamed player';
     const playerTeam = (state.teams || []).find(team => team.id === player.teamId);
@@ -358,24 +397,37 @@
     host.append(add);
     const rosterPanel = document.createElement('section');
     rosterPanel.className = 'transfer-panel';
-    rosterPanel.innerHTML = `<div class="transfer-panel-heading"><h2>${esc(state.team.name)} roster</h2></div>`;
+    const rosterTeam = state.teams.find(team => team.id === state.team.id) || state.team;
+    rosterPanel.innerHTML = `<div class="transfer-panel-heading"><h2 class="transfer-roster-heading">${teamIdentity(rosterTeam)}<span>Roster</span></h2></div>`;
+    const rosterGrid = document.createElement('div');
+    rosterGrid.className = 'transfer-roster-grid';
+    const pendingSaleIds = new Set(state.requests
+      .filter(request => request.type === 'sell' && request.status === 'pending_admin')
+      .map(request => request.playerId));
     state.roster.forEach(player => {
       if (!playerCanTransfer(player)) return;
-      const row = document.createElement('div');
-      row.className = 'transfer-player-row';
-      row.innerHTML = `<div><strong>${esc(player.name)}</strong><span>Skater ${formatEuro(player.skaterValue)} · Goalie ${formatEuro(player.goalieValue)}</span></div>`;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn line sm';
-      button.textContent = 'Request to sell';
-      button.onclick = async () => {
-        button.disabled = true; button.textContent = 'Pending';
-        try { await api('/api/captain/transfers/sell', { method: 'POST', body: JSON.stringify({ playerId: player.id }) }); await load(); }
-        catch (error) { alert(error.message); button.disabled = false; button.textContent = 'Request to sell'; }
-      };
-      row.append(button);
-      rosterPanel.append(row);
+      const card = document.createElement('article');
+      card.className = 'transfer-roster-player';
+      const values = document.createElement('div');
+      values.className = 'transfer-roster-player-values';
+      values.innerHTML = `<span>G/${formatEuro(player.goalieValue)}</span><span>S/${formatEuro(player.skaterValue)}</span>`;
+      card.append(values, playerBannerCard(player, 'transfer-roster-player-banner'));
+      if (!pendingSaleIds.has(player.id)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn line sm';
+        button.textContent = 'Request to sell';
+        button.onclick = async () => {
+          button.disabled = true;
+          button.textContent = 'Pending';
+          try { await api('/api/captain/transfers/sell', { method: 'POST', body: JSON.stringify({ playerId: player.id }) }); await load(); }
+          catch (error) { alert(error.message); button.disabled = false; button.textContent = 'Request to sell'; }
+        };
+        card.append(button);
+      }
+      rosterGrid.append(card);
     });
+    rosterPanel.append(rosterGrid);
     host.append(rosterPanel);
     const activeRequests = state.requests.filter(request =>
       request.status === 'pending_admin' || request.status === 'pending_recipient');
@@ -386,35 +438,43 @@
     activeRequests.forEach(request => {
       const row = document.createElement('div');
       row.className = 'transfer-request-row';
-      let title = '';
-      let actions = '';
+      const details = document.createElement('div');
+      details.className = 'transfer-request-content';
+      const summary = document.createElement('div');
+      summary.className = 'transfer-request-summary';
+      details.append(summary);
+      row.append(details);
       if (request.type === 'buy') {
-        title = `Buy request: ${esc(request.signupName || 'player')}`;
-        row.insertAdjacentHTML('beforeend', `<div><strong>${title}</strong><span>Awaiting league admin · ${formatEuro(request.price)}</span></div>`);
+        summary.innerHTML = `<strong>Buy request: ${esc(request.signupName || 'player')}</strong><span>Awaiting league admin · ${formatEuro(request.price)}</span>`;
+        const team = state.teams.find(item => item.id === request.fromTeamId) || rosterTeam;
+        details.append(requestTeam(team, request.fromTeamName, request.player ? [request.player] : []));
         const cancel = document.createElement('button');
         cancel.type = 'button'; cancel.className = 'btn del sm'; cancel.textContent = 'Cancel';
         cancel.onclick = async () => { try { await api('/api/captain/transfers/cancel', { method: 'POST', body: JSON.stringify({ requestId: request.id }) }); await load(); } catch (error) { alert(error.message); } };
         row.append(cancel);
       } else if (request.type === 'sell') {
-        title = `${esc(request.playerName)} is listed for sale`;
+        summary.innerHTML = `<strong>${esc(request.playerName || request.player && request.player.name || 'Player')} is listed for sale</strong><span>Awaiting league admin</span>`;
+        const team = state.teams.find(item => item.id === request.fromTeamId) || rosterTeam;
+        details.append(requestTeam(team, request.fromTeamName, request.player ? [request.player] : []));
         const cancel = document.createElement('button');
         cancel.type = 'button'; cancel.className = 'btn del sm'; cancel.textContent = 'Cancel';
         cancel.onclick = async () => { try { await api('/api/captain/transfers/cancel', { method: 'POST', body: JSON.stringify({ requestId: request.id }) }); await load(); } catch (error) { alert(error.message); } };
-        row.insertAdjacentHTML('beforeend', `<div><strong>${title}</strong><span>Awaiting league admin</span></div>`); row.append(cancel);
+        row.append(cancel);
       } else {
         const fromTeam = state.teams.find(team => team.id === request.fromTeamId);
         const toTeam = state.teams.find(team => team.id === request.toTeamId);
-        const requestTeam = (team, fallbackName, players) => `<span class="transfer-request-team">
-          ${team ? MHL.badge(team) : ''}
-          <span><strong>${esc(team ? team.name : fallbackName || 'Unknown team')}</strong>
-            <small>${players.map(player => esc(player.name)).join(', ') || 'players'}</small></span>
-        </span>`;
-        const tradeSummary = `<span class="transfer-request-teams">
-          ${requestTeam(fromTeam, request.fromTeamName, request.offeredPlayers)}
-          <span>offers for</span>
-          ${requestTeam(toTeam, request.toTeamName, request.targetPlayers)}
-        </span>`;
-        row.insertAdjacentHTML('beforeend', `<div><strong>Trade proposal</strong>${tradeSummary}${request.message ? `<span>${esc(request.message)}</span>` : ''}<span>${request.status === 'pending_recipient' ? `Pending your response in ${esc(state.team.name)}` : 'Awaiting league admin'}</span></div>`);
+        summary.innerHTML = `<strong>Trade proposal</strong>${request.message ? `<span>${esc(request.message)}</span>` : ''}<span>${request.status === 'pending_recipient' ? `Pending your response in ${esc(state.team.name)}` : 'Awaiting league admin'}</span>`;
+        const tradeGroups = document.createElement('div');
+        tradeGroups.className = 'transfer-request-trade-groups';
+        const offersFor = document.createElement('span');
+        offersFor.className = 'transfer-request-trade-label';
+        offersFor.textContent = 'offers for';
+        tradeGroups.append(
+          requestTeam(fromTeam, request.fromTeamName, request.offeredPlayers),
+          offersFor,
+          requestTeam(toTeam, request.toTeamName, request.targetPlayers),
+        );
+        details.append(tradeGroups);
         if (request.status === 'pending_recipient' && request.toTeamId === state.team.id) {
           for (const [action, label, cls] of [['accept', 'Accept', 'btn sm'], ['decline', 'Decline', 'btn del sm']]) {
             const button = document.createElement('button'); button.type = 'button'; button.className = cls; button.textContent = label;

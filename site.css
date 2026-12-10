@@ -57,12 +57,36 @@ button{font:inherit;color:inherit;cursor:pointer}
 .transfer-team-identity .badge{width:24px;height:24px;font-size:9px}
 .transfer-team-identity .badge,.transfer-request-team .badge{color:#fff}
 .transfer-team-identity strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.transfer-request-teams{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--ink)}
-.transfer-request-team{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.transfer-request-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;color:var(--ink)}
+.transfer-request-team{display:grid;align-content:start;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);background:var(--paper)}
 .transfer-request-team .badge{width:22px;height:22px;font-size:8px}
-.transfer-request-team>span{display:grid;gap:2px}
-.transfer-request-team>span strong{color:var(--ink);font-size:13px}
-.transfer-request-team>span small{color:var(--muted);font-size:12px}
+.transfer-roster-heading{display:flex;align-items:center;gap:10px}
+.transfer-roster-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.transfer-roster-player{display:grid;align-content:start;justify-items:center;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);background:var(--paper)}
+.transfer-roster-player-values{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;color:var(--gold);font-size:11px;text-align:center}
+.transfer-roster-player-values span{white-space:nowrap}
+.transfer-roster-player-banner{display:grid;justify-items:center;width:100%;gap:4px;margin:0}
+.transfer-roster-player-banner .transfer-request-player-banner-frame{width:min(100%,130px)}
+.transfer-roster-player-banner .transfer-request-player-caption{max-width:100%}
+.transfer-roster-player>.btn{width:100%;min-height:36px;padding:8px 4px;white-space:normal}
+.transfer-request-row{align-items:flex-start}
+.transfer-request-content{flex:1;min-width:0}
+.transfer-request-summary{display:grid;gap:4px}
+.transfer-request-team-heading{display:flex;align-items:center;min-height:28px}
+.transfer-request-players{display:flex;flex-wrap:wrap;gap:8px}
+.transfer-request-player{display:grid;align-content:start;width:86px;gap:4px;margin:0}
+.transfer-request-player-banner-frame{position:relative;width:100%;aspect-ratio:849/1200;overflow:hidden;border:1px solid var(--line);background:#151418}
+.transfer-request-banner-missing{position:absolute;inset:0;display:grid;place-items:center;padding:6px;color:var(--muted);font-size:10px;text-align:center}
+.transfer-request-player-banner-canvas{position:absolute;left:0;top:0;width:849px;height:1200px;overflow:hidden;transform-origin:top left;background:#151418;color:#ece6da}
+.transfer-request-player-banner-canvas .player-banner-image{position:absolute;display:block;max-width:none;object-fit:contain;pointer-events:none}
+.transfer-request-player-banner-canvas .player-banner-text{position:absolute;transform-origin:top left;white-space:nowrap;pointer-events:none}
+.transfer-request-player-banner-canvas .player-banner-name{color:#f2eee5;font:500 34px var(--disp);text-shadow:0 2px 3px #000}
+.transfer-request-player-banner-canvas .player-banner-value{color:#c9a35c;font:500 28px var(--disp);text-shadow:0 2px 3px #000}
+.transfer-request-player-banner-canvas .player-banner-stat-label{color:var(--primary);font:500 15px var(--disp)}
+.transfer-request-player-banner-canvas .player-banner-stat-value{color:#c9a35c;font:500 64px var(--disp)}
+.transfer-request-player-caption{overflow:hidden;color:var(--ink);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.transfer-request-trade-groups{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+.transfer-request-trade-label{color:var(--muted);font-size:12px}
 .transfer-selected-group{display:grid;gap:8px}
 .transfer-selected-group h3{font:500 18px var(--disp)}
 .transfer-selected-players{display:grid;gap:6px}
@@ -77,6 +101,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 @media(max-width:560px){
   .transfer-caps{grid-template-columns:1fr}
   .transfer-player-row,.transfer-request-row{align-items:flex-start;flex-wrap:wrap}
+}
+@media(max-width:700px){
+  .transfer-request-trade-groups{grid-template-columns:minmax(0,1fr)}
+  .transfer-request-trade-label{text-align:center}
+}
+@media(max-width:900px){
+  .transfer-roster-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  .transfer-roster-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .top-nav{position:relative;grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:clamp(8px,1vw,18px);min-width:0;overflow-x:auto;padding:4px 75px;scrollbar-width:thin}
 .top-nav a{position:relative;flex:0 0 auto;text-align:center;color:var(--muted);white-space:nowrap;font-size:clamp(12px,1.15vw,16px);transition:color .2s}

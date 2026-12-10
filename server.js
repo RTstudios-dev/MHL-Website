@@ -5945,9 +5945,13 @@ const handleRequest = async (req, res) => {
         skaterValue: signupValues(signup).skaterValue,
         goalieValue: signupValues(signup).goalieValue,
       });
+      const publicRequestSignup = signup => ({
+        ...publicSignup(signup),
+        banner: playerBannerSignupPayload(data, signup),
+      });
       const roster = data.signups
         .filter(signup => signup.team === team.id && draftPrice(signup) > 0)
-        .map(publicSignup);
+        .map(publicRequestSignup);
       const teams = data.season2Teams.map(item => ({
         id: item.id,
         name: item.name,
@@ -5969,16 +5973,19 @@ const handleRequest = async (req, res) => {
         .map(request => {
           const fromTeam = data.season2Teams.find(item => item.id === request.fromTeamId);
           const toTeam = data.season2Teams.find(item => item.id === request.toTeamId);
+          const requestedSignup = data.signups.find(signup =>
+            signup.id === (request.type === 'buy' ? request.signupId : request.playerId));
           return {
             ...request,
             fromTeamName: fromTeam ? fromTeam.name : 'Unknown team',
             toTeamName: toTeam ? toTeam.name : '',
             playerName: data.signups.find(signup => signup.id === request.playerId)?.name || '',
             signupName: data.signups.find(signup => signup.id === request.signupId)?.name || '',
+            player: requestedSignup ? publicRequestSignup(requestedSignup) : null,
             targetPlayers: request.targetPlayerIds.map(id =>
-              data.signups.find(signup => signup.id === id)).filter(Boolean).map(publicSignup),
+              data.signups.find(signup => signup.id === id)).filter(Boolean).map(publicRequestSignup),
             offeredPlayers: request.offeredPlayerIds.map(id =>
-              data.signups.find(signup => signup.id === id)).filter(Boolean).map(publicSignup),
+              data.signups.find(signup => signup.id === id)).filter(Boolean).map(publicRequestSignup),
           };
         });
       return send(res, 200, {

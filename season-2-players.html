@@ -21,16 +21,16 @@
 .avatar{display:grid;place-items:center;color:var(--gold);font-family:var(--disp);font-size:22px}
 .signup-wrap{width:100%;overflow:visible}
 .signup-table{width:100%;min-width:0;table-layout:fixed}
-.signup-table.has-action{width:100%;min-width:100%}
+.signup-table.has-action{width:100%;min-width:100%;table-layout:fixed}
 .signup-table th,.signup-table td{padding-right:7px;padding-left:7px;overflow-wrap:anywhere}
 .signup-table th{white-space:normal}
 .signup-table.has-action th:last-child,.signup-table.has-action td:last-child{width:130px}
-.signup-table.has-action th:nth-child(1),.signup-table.has-action td:nth-child(1){width:17%}
-.signup-table.has-action th:nth-child(2),.signup-table.has-action td:nth-child(2){width:15%}
-.signup-table.has-action th:nth-child(3),.signup-table.has-action td:nth-child(3){width:8%}
-.signup-table.has-action th:nth-child(4),.signup-table.has-action td:nth-child(4){width:9%}
-.signup-table.has-action th:nth-child(5),.signup-table.has-action td:nth-child(5){width:11%}
-.signup-table.has-action th:nth-child(6),.signup-table.has-action td:nth-child(6){width:10%}
+.signup-table.has-action th:nth-child(1),.signup-table.has-action td:nth-child(1){width:36%}
+.signup-table.has-action th:nth-child(2),.signup-table.has-action td:nth-child(2){width:24%}
+.signup-table.has-action th:nth-child(3),.signup-table.has-action td:nth-child(3){width:6%}
+.signup-table.has-action th:nth-child(4),.signup-table.has-action td:nth-child(4){width:8%}
+.signup-table.has-action th:nth-child(5),.signup-table.has-action td:nth-child(5){width:8%}
+.signup-table.has-action th:nth-child(6),.signup-table.has-action td:nth-child(6){width:8%}
 .signup-table .name-cell{min-width:0}
 .signup-table .signup-person b{min-width:0;overflow-wrap:break-word}
 .signup-table .edit-cell{width:1%;white-space:nowrap;text-align:right}
@@ -90,11 +90,16 @@
 .unvalued-players{margin-top:28px}
 .unvalued-players>h2{margin:0 0 12px;font-family:var(--disp);font-size:clamp(22px,3vw,30px);font-weight:500}
 @media(min-width:701px) and (max-width:1280px){
-  .signup-table.has-action tbody tr{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) minmax(110px,auto)}
+  .signup-table.has-action tbody tr{grid-template-columns:minmax(90px,1fr) 72px 100px 100px 110px minmax(110px,auto)}
   .signup-table.has-action tbody td{grid-column:auto}
   .signup-table.has-action tbody td.name-cell{grid-column:1/-1}
   .signup-table.has-action tbody td:nth-child(2){grid-column:auto}
+  .signup-table.has-action tbody td:nth-child(2){align-items:flex-end;text-align:right}
+  .signup-table.has-action tbody td:nth-child(2)::before{align-self:flex-start}
   .signup-table.has-action tbody td.edit-cell{grid-column:6;align-items:flex-end;text-align:right}
+}
+@media(min-width:1281px){
+  .signup-table.has-action tbody td:nth-child(2){text-align:right}
 }
 @media(max-width:700px){
   .tbl.signup-table,.tbl.signup-table tbody{display:block;width:100%;min-width:0}
@@ -311,9 +316,12 @@
         ? 'Season 2 Teams - <strong>Finished</strong>'
         : `Season 2 Teams - <strong><span id="draftPickTimer">05:00</span> - Round ${Number(draftState.round) || 1}</strong>`
       : 'Season 2 Teams';
-    const compactBudget = value => new Intl.NumberFormat('en-US', {
-      notation: 'compact', maximumFractionDigits: 0,
-    }).format(Number(value) || 0);
+    const compactBudget = value => {
+      const amount = Number(value) || 0;
+      return amount === 0 ? '0M' : new Intl.NumberFormat('en-US', {
+        notation: 'compact', maximumFractionDigits: 0,
+      }).format(amount);
+    };
     teamsBoard.innerHTML = `<h2 id="season2TeamsTitle">${title}</h2><div class="season2-team-grid">${
       (draftState.teams || []).map((team, index) => {
         const roster = teamRosterHtml(team);
