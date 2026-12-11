@@ -58,7 +58,7 @@ const DRAFT_PICK_DURATION_MS = 5 * 60 * 1000;
 const DEFAULT_STATS_POINT_REQUIREMENTS = { goals: 1, assists: 1, saves: 2 };
 const MHL_PRO_ADMIN_STEAM_ID = '76561198980566127';
 const MHL_PRO_ADMIN_SESSION_MS = 15 * 60 * 1000;
-const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], achievementConfig: { daily: [], weekly: [], base: [], statXp: {}, levelBadgeImage: '' }, playerAchievementProgress: {}, bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, showTeams: false, enableBuying: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], trackedGameReports: [], trackedGameSequence: 0, unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
+const EMPTY = { site: { season: 'Season 1', activeSeason: 'season1', discord: '', iceCap: 0, teamCap: 0, statsPointRequirements: DEFAULT_STATS_POINT_REQUIREMENTS, draftCountdown: { startsAt: 0, streamUrl: '' } }, teams: [], season2Teams: [], rounds: [], matches: [], season2Rounds: [], season2Matches: [], players: [], news: [], rules: [], signups: [], badges: [], achievementConfig: { daily: [], weekly: [], base: [], statXp: {}, levelBadgeImage: '' }, playerAchievementProgress: {}, bannedSteamIds: [], playerListExclusions: [], season1PlayerIds: [], playerGroups: [], bannerPoses: [], bannerSprites: [], backgroundSprites: [], helmetSprites: [], torsoSprites: [], stickSprites: [], puckSprites: [], borderSprites: [], bannerLayers: [], bannerDefaults: { badge: '', banner: '', poseId: 'default', background: '', helmet: '', torso: '', stick: '', puck: '', border: '', badgeTransforms: [], statTransforms: [], statValueTransforms: [], playerNameTransform: {}, playerValueTransform: {}, layerOrder: [], canvasVersion: 0 }, draft: { active: false, showTeams: false, enableBuying: false, manualOrder: false, order: [], nextIndex: 0, picks: [] }, leagueTransferRequests: [], playerStats: {}, modStatEventIds: [], season2PlayerStats: {}, season2ModStatEventIds: [], trackedStatGames: [], season2TrackedMatches: [], trackedGameReports: [], trackedGameSequence: 0, unclassifiedTrackedGames: [], trackedStatsMigrationVersion: 0, statsImportLogs: [], mhlPro: null };
 
 const pendingTrackedGameIds = data => new Set(
   (Array.isArray(data.trackedGameReports) ? data.trackedGameReports : [])
@@ -2445,6 +2445,27 @@ async function authenticateGameSteamTicket(ticket) {
   }
 }
 const okUrl = u => /^https:\/\/[^\s"<>]+$/.test(String(u || '')) ? String(u).slice(0, 300) : '';
+const normalizeTwitchUrl = value => {
+  const source = String(value || '').trim();
+  if (!source || source.length > 300) return '';
+  try {
+    const url = new URL(source);
+    const hostname = url.hostname.toLowerCase();
+    if (url.protocol !== 'https:' || (hostname !== 'twitch.tv' && !hostname.endsWith('.twitch.tv'))
+        || url.username || url.password) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+};
+const normalizeDraftCountdown = value => {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const startsAt = Number(source.startsAt);
+  return {
+    startsAt: Number.isSafeInteger(startsAt) && startsAt > 0 ? startsAt : 0,
+    streamUrl: normalizeTwitchUrl(source.streamUrl),
+  };
+};
 const normalizeStatsPointRequirements = value => {
   const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const requirement = (input, fallback) => {
@@ -3060,6 +3081,7 @@ function sanitize(d) {
     iceCap: num(s.iceCap, Number.MAX_SAFE_INTEGER),
     teamCap: num(s.teamCap, Number.MAX_SAFE_INTEGER),
     statsPointRequirements: normalizeStatsPointRequirements(s.statsPointRequirements),
+    draftCountdown: normalizeDraftCountdown(s.draftCountdown),
   };
   const normalizeTeams = source => (Array.isArray(source) ? source : []).slice(0, 64).map(t => ({
     id: str(t.id, 40) || crypto.randomUUID(),
@@ -6783,6 +6805,30 @@ const handleRequest = async (req, res) => {
         logs: Array.isArray(logs) ? logs.slice(0, MAX_STATS_IMPORT_LOGS) : [],
       });
     }
+    if (p === '/api/admin/draft-countdown' && req.method === 'POST') {
+      if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });
+      let payload;
+      try {
+        payload = JSON.parse(await readBody(req, 2_000) || '{}');
+      } catch {
+        return send(res, 400, { error: 'The draft countdown settings are invalid.' });
+      }
+      const data = readData();
+      data.site = data.site && typeof data.site === 'object' ? { ...data.site } : { ...EMPTY.site };
+      if (payload && payload.stop === true) {
+        data.site.draftCountdown = { startsAt: 0, streamUrl: '' };
+      } else {
+        const startsAt = payload && payload.startsAt;
+        if (!Number.isSafeInteger(startsAt) || startsAt < Date.now() - 60 * 60 * 1000)
+          return send(res, 400, { error: 'Choose a draft time that has not ended more than an hour ago.' });
+        const streamUrl = normalizeTwitchUrl(payload && payload.streamUrl);
+        if (!streamUrl)
+          return send(res, 400, { error: 'Enter a valid HTTPS Twitch stream link.' });
+        data.site.draftCountdown = { startsAt, streamUrl };
+      }
+      writeData(data);
+      return send(res, 200, { ok: true, draftCountdown: data.site.draftCountdown });
+    }
     if (p === '/api/data' && req.method === 'GET') {
       // logoUrl: pages swap the wordmark for the logo when there is one
       const logo = findLogo();
@@ -6790,6 +6836,7 @@ const handleRequest = async (req, res) => {
       const hasMhlProAdminAccess = isAdmin(req) && !!mhlProAdminSession(req);
       data.site = data.site && typeof data.site === 'object' ? { ...data.site } : { ...EMPTY.site };
       data.site.statsPointRequirements = normalizeStatsPointRequirements(data.site.statsPointRequirements);
+      data.site.draftCountdown = normalizeDraftCountdown(data.site.draftCountdown);
       data.rounds = Array.isArray(data.rounds)
         ? data.rounds.map(round => ({ ...round, playoffStage: normalizePlayoffStage(round) }))
         : [];

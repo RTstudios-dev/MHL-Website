@@ -32,12 +32,21 @@
     <div><b id="fGoals" class="num">0</b><small>Goals tracked</small></div>
   </div>
   <section class="home-countdown" id="nextMatchCountdown" aria-label="Next match countdown" hidden>
-    <h2>Next Match In</h2>
-    <div class="home-countdown-clock" role="timer" aria-label="Time remaining until next match" aria-live="off">
-      <div><strong id="countdownDays">00</strong><small>Days</small></div>
-      <div><strong id="countdownHours">00</strong><small>Hours</small></div>
-      <div><strong id="countdownMinutes">00</strong><small>Mins</small></div>
-      <div><strong id="countdownSeconds">00</strong><small>Secs</small></div>
+    <h2 id="countdownTitle">Next Match In</h2>
+    <div class="home-countdown-controls">
+      <div class="home-countdown-clock" id="countdownClock" role="timer" aria-label="Time remaining until next match" aria-live="off">
+        <div><strong id="countdownDays">00</strong><small>Days</small></div>
+        <div><strong id="countdownHours">00</strong><small>Hours</small></div>
+        <div><strong id="countdownMinutes">00</strong><small>Mins</small></div>
+        <div><strong id="countdownSeconds">00</strong><small>Secs</small></div>
+      </div>
+      <a class="home-countdown-stream" id="draftStreamLink" href="" target="_blank" rel="noopener noreferrer" aria-label="Open the draft stream on Twitch" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 2h18v14l-5 5h-4l-3 3v-3H4V2ZM6 4v15h5v2l2-2h3l4-4V4H6Z"/><path d="M11 8h2v5h-2zm5 0h2v5h-2z"/></svg>
+      </a>
+      <a class="btn home-draft-watch" id="draftWatchNow" href="" target="_blank" rel="noopener noreferrer" hidden>
+        <span>Watch Draft Now</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 2h18v14l-5 5h-4l-3 3v-3H4V2ZM6 4v15h5v2l2-2h3l4-4V4H6Z"/><path d="M11 8h2v5h-2zm5 0h2v5h-2z"/></svg>
+      </a>
     </div>
     <p id="nextMatchTeams"></p>
   </section>
@@ -179,9 +188,49 @@
   }, 0);
 
   const countdown = $('nextMatchCountdown');
+  const countdownTitle = $('countdownTitle');
+  const countdownClock = $('countdownClock');
+  const nextMatchTeams = $('nextMatchTeams');
+  const draftStreamLink = $('draftStreamLink');
+  const draftWatchNow = $('draftWatchNow');
   const countdownValue = (id, value) => { $(id).textContent = String(value).padStart(2, '0'); };
   const updateNextMatchCountdown = () => {
     const now = new Date();
+    const nowTime = now.getTime();
+    const draftCountdown = D.site && D.site.draftCountdown || {};
+    const draftStartsAt = Number(draftCountdown.startsAt) || 0;
+    const draftStreamUrl = String(draftCountdown.streamUrl || '');
+    if (draftStartsAt > 0 && draftStreamUrl && nowTime < draftStartsAt + 60 * 60 * 1000) {
+      countdown.hidden = false;
+      countdown.setAttribute('aria-label', 'Draft countdown');
+      nextMatchTeams.hidden = true;
+      draftStreamLink.href = draftStreamUrl;
+      draftWatchNow.href = draftStreamUrl;
+      if (nowTime < draftStartsAt) {
+        countdownTitle.textContent = 'Draft Starts In';
+        countdownClock.hidden = false;
+        draftStreamLink.hidden = false;
+        draftWatchNow.hidden = true;
+        const totalSeconds = Math.floor((draftStartsAt - nowTime) / 1000);
+        countdownValue('countdownDays', Math.floor(totalSeconds / 86400));
+        countdownValue('countdownHours', Math.floor((totalSeconds % 86400) / 3600));
+        countdownValue('countdownMinutes', Math.floor((totalSeconds % 3600) / 60));
+        countdownValue('countdownSeconds', totalSeconds % 60);
+      } else {
+        countdownTitle.textContent = 'The Draft Is Live';
+        countdownClock.hidden = true;
+        draftStreamLink.hidden = true;
+        draftWatchNow.hidden = false;
+      }
+      return;
+    }
+
+    countdownTitle.textContent = 'Next Match In';
+    countdown.setAttribute('aria-label', 'Next match countdown');
+    countdownClock.hidden = false;
+    draftStreamLink.hidden = true;
+    draftWatchNow.hidden = true;
+    nextMatchTeams.hidden = false;
     const nextMatch = activeData.matches
       .filter(match => !MHL.played(match, activeData))
       .map(match => ({ match, date: MHL.parseDate(match.date) }))
@@ -199,7 +248,7 @@
     countdownValue('countdownMinutes', Math.floor((totalSeconds % 3600) / 60));
     countdownValue('countdownSeconds', totalSeconds % 60);
     const A = activeData.T[nextMatch.match.a], B = activeData.T[nextMatch.match.b];
-    $('nextMatchTeams').textContent = `${A ? A.name : 'Unknown team'} vs ${B ? B.name : 'Unknown team'}`;
+    nextMatchTeams.textContent = `${A ? A.name : 'Unknown team'} vs ${B ? B.name : 'Unknown team'}`;
     countdown.hidden = false;
   };
   updateNextMatchCountdown();

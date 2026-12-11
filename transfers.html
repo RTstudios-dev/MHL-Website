@@ -24,6 +24,12 @@
 (() => {
   const host = document.getElementById('transfersHost');
   const formatEuro = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Number(value) || 0);
+  const formatRosterValue = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'EUR',
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  });
   let state = null;
   let tradeOpen = false;
   let targetTeamId = '';
@@ -61,7 +67,7 @@
     const name = player.name || 'Unknown player';
     card.innerHTML = `<div class="transfer-request-player-banner-frame" role="img" aria-label="${esc(name)} player banner">
       <div class="transfer-request-player-banner-canvas"></div>
-    </div><figcaption class="transfer-request-player-caption">${esc(name)}</figcaption>`;
+    </div>`;
     const frame = card.querySelector('.transfer-request-player-banner-frame');
     const canvas = card.querySelector('.transfer-request-player-banner-canvas');
     if (player.banner) window.MHLPlayerBanner.render(frame, canvas, player.banner);
@@ -73,6 +79,13 @@
     }
     return card;
   };
+  const fitPlayerBanners = () => {
+    host.querySelectorAll('.transfer-request-player-banner-frame').forEach(frame => {
+      const canvas = frame.querySelector('.transfer-request-player-banner-canvas');
+      if (canvas) window.MHLPlayerBanner.fit(frame, canvas);
+    });
+  };
+  window.addEventListener('resize', fitPlayerBanners);
   const requestTeam = (team, fallbackName, players) => {
     const section = document.createElement('section');
     section.className = 'transfer-request-team';
@@ -410,7 +423,7 @@
       card.className = 'transfer-roster-player';
       const values = document.createElement('div');
       values.className = 'transfer-roster-player-values';
-      values.innerHTML = `<span>G/${formatEuro(player.goalieValue)}</span><span>S/${formatEuro(player.skaterValue)}</span>`;
+      values.innerHTML = `<span>G/${formatRosterValue.format(Number(player.goalieValue) || 0)}</span><span>S/${formatRosterValue.format(Number(player.skaterValue) || 0)}</span>`;
       card.append(values, playerBannerCard(player, 'transfer-roster-player-banner'));
       if (!pendingSaleIds.has(player.id)) {
         const button = document.createElement('button');
@@ -492,6 +505,7 @@
     });
     host.append(requestPanel);
     if (tradeOpen) renderTrade();
+    fitPlayerBanners();
   };
   load();
 })();

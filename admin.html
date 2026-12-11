@@ -102,6 +102,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .website-test-request-actions{display:flex;gap:8px;flex-shrink:0}
 @media(max-width:700px){.website-test-request{align-items:flex-start;flex-direction:column}.website-test-request-actions{width:100%}.website-test-request-actions .btn{flex:1}}
 .team-draft-settings{display:grid;grid-template-columns:minmax(200px,1fr) minmax(200px,1fr);gap:12px;align-items:end}
+.draft-countdown-form{display:grid;grid-template-columns:minmax(220px,1fr) minmax(260px,1.2fr) auto;gap:12px;align-items:end}
+.draft-countdown-form .f{min-width:0}
+.draft-countdown-actions{display:flex;gap:8px;flex-wrap:wrap}
+.draft-countdown-status{min-height:1.5em;margin:0}
+.draft-countdown-panel h3{margin:0 0 6px;font-family:var(--disp);font-weight:500;font-size:24px}
 .point-requirements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .team-budget{display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .team-budget b{font-family:var(--disp);font-size:23px;font-weight:500;color:var(--gold)}
@@ -309,6 +314,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
   .team-management{grid-template-columns:1fr}
   .draft-order-panel{position:static}
   .team-draft-settings{grid-template-columns:1fr}
+  .draft-countdown-form{grid-template-columns:1fr}
+  .draft-countdown-actions .btn{flex:1}
   .player-group-row{grid-template-columns:1fr}
   .point-requirements{grid-template-columns:1fr}
   .badge-requirements{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -334,6 +341,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 const MHLA = (() => {
   const root = document.getElementById('root');
   let D = null, dirty = false, tab = 'teams', teamSeason = 'season2', matchSeason = 'season2', trackedMatchSeason = 'pug', acceptingTrackedMatchId = '', trackedMatchError = '', resolvingReportId = '', reportsError = '', mhlProAuthNotice = '', playerFilter = '', playerSearch = '', signupSort = 'value-desc', signupSearch = '', trackedStatsEdits = {}, season2TrackedStatsEdits = {}, trackedGameStatsEdits = {}, achievementPlayerEdits = {}, achievementAdminCategory = 'daily', playerStatField = 'season2:goals', statsImportReports = null, statsImportMessage = '', bannerImportMessage = '';
+  let draftCountdownDateTime = '', draftCountdownStreamUrl = '', draftCountdownStatus = '', draftCountdownSaving = false;
   let websiteTestAspect = '16/9';
   let websiteTestState = null;
   let websiteTestSession = null, websiteTestStarting = false, websiteTestError = '', websiteTestTimer = 0;
@@ -1084,6 +1092,12 @@ const MHLA = (() => {
         login('Your admin session ended. Log in again to continue.');
         return;
       }
+      const countdown = D.site && D.site.draftCountdown || {};
+      const startsAt = Number(countdown.startsAt) || 0;
+      draftCountdownDateTime = startsAt > Date.now() - 60 * 60 * 1000
+        ? toLocalDateTimeInput(new Date(startsAt).toISOString()) : '';
+      draftCountdownStreamUrl = countdown.streamUrl || '';
+      draftCountdownStatus = '';
     } catch {
       login('Could not load the admin view. Check your connection and try again.');
       return;
@@ -1220,6 +1234,44 @@ const MHLA = (() => {
     if (redraw) draw();
     const s2 = document.getElementById('status'); s2.textContent = 'Saved. The site is updated.';
     return true;
+  }
+
+  async function persistDraftCountdown(stop = false) {
+    if (draftCountdownSaving) return;
+    const form = document.getElementById('draftCountdownForm');
+    if (!stop && (!form || !form.reportValidity())) return;
+    const startsAt = stop ? 0 : new Date(draftCountdownDateTime).getTime();
+    draftCountdownSaving = true;
+    draftCountdownStatus = stop ? 'Stopping countdown...' : 'Starting countdown...';
+    draw();
+    try {
+      const response = await fetch('/api/admin/draft-countdown', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(stop
+          ? { stop: true }
+          : { startsAt, streamUrl: draftCountdownStreamUrl.trim() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        draftCountdownSaving = false;
+        return login('Your admin session ended. Log in again to update the draft countdown.');
+      }
+      if (!response.ok) throw new Error(result.error || 'Could not update the draft countdown.');
+      D.site = D.site && typeof D.site === 'object' ? D.site : {};
+      D.site.draftCountdown = result.draftCountdown;
+      if (stop) {
+        draftCountdownDateTime = '';
+        draftCountdownStreamUrl = '';
+        draftCountdownStatus = 'Draft countdown stopped.';
+      } else {
+        draftCountdownStatus = 'Draft countdown started. It will replace the homepage next-match countdown.';
+      }
+    } catch (error) {
+      draftCountdownStatus = error.message || 'Could not update the draft countdown.';
+    }
+    draftCountdownSaving = false;
+    draw();
   }
 
   async function downloadSiteBackup(button) {
@@ -1658,6 +1710,46 @@ const MHLA = (() => {
       'aria-pressed': String(!!D.draft.enableBuying),
       onclick: () => { D.draft.enableBuying = !D.draft.enableBuying; touch(); draw(); },
     }, `Enable Buying: ${D.draft.enableBuying ? 'On' : 'Off'}`);
+    const countdown = D.site && D.site.draftCountdown || {};
+    const countdownStart = Number(countdown.startsAt) || 0;
+    const countdownIsActive = countdownStart > Date.now() - 60 * 60 * 1000 && !!countdown.streamUrl;
+    const countdownStatus = draftCountdownStatus || (countdownIsActive
+      ? countdownStart > Date.now()
+        ? `Scheduled for ${new Date(countdownStart).toLocaleString()}.`
+        : 'The draft stream button is currently active on the homepage.'
+      : 'No homepage draft countdown is currently active.');
+    const draftCountdownPanel = h('section', { class: 'ed draft-countdown-panel' },
+      h('div', {},
+        h('h3', {}, 'Homepage draft countdown'),
+        h('p', { class: 'help', style: 'margin:0' }, 'This only replaces the homepage next-match countdown. It does not start or change the Season 2 team draft.')),
+      h('form', {
+        id: 'draftCountdownForm',
+        class: 'draft-countdown-form',
+        onsubmit: event => { event.preventDefault(); persistDraftCountdown(); },
+      },
+        field('Draft start time (your local time)', h('input', {
+          type: 'datetime-local',
+          value: draftCountdownDateTime,
+          required: true,
+          disabled: draftCountdownSaving,
+          oninput: event => { draftCountdownDateTime = event.target.value; },
+        })),
+        field('Twitch stream link', h('input', {
+          type: 'url',
+          value: draftCountdownStreamUrl,
+          placeholder: 'https://www.twitch.tv/channel',
+          required: true,
+          disabled: draftCountdownSaving,
+          oninput: event => { draftCountdownStreamUrl = event.target.value; },
+        })),
+        h('div', { class: 'draft-countdown-actions' },
+          h('button', { class: 'btn sm', type: 'submit', disabled: draftCountdownSaving },
+            countdownIsActive ? 'Update countdown' : 'Start countdown'),
+          countdownIsActive ? h('button', {
+            class: 'btn line sm', type: 'button', disabled: draftCountdownSaving,
+            onclick: () => persistDraftCountdown(true),
+          }, 'Stop countdown') : null)),
+      h('p', { id: 'draftCountdownStatus', class: 'help draft-countdown-status', role: 'status' }, countdownStatus));
     const orderList = D.draft.order.map((teamId, index) => {
       const usedElsewhere = id => id && D.draft.order.some((otherId, otherIndex) => otherIndex !== index && otherId === id);
       return h('li', { class: 'draft-order-item' },
@@ -1743,6 +1835,7 @@ const MHLA = (() => {
     return [
       head('Teams', add, toggleDraft, toggleShowTeams, toggleBuying),
       seasonToggle,
+      draftCountdownPanel,
       h('p', { class: 'help' }, 'The short code (2 to 4 letters) shows on scoreboards. The page address is the end of the team page link, for example /team/ice-giants. Captains must sign in with Steam. Fill the numbered draft slots manually; blank slots are skipped. Draft changes take effect after Save changes.'),
       !D.draft.active && !orderedTeams.length ? h('p', { class: 'help', role: 'status' }, 'Choose at least one team in the draft order before starting.') : null,
       !D.draft.active && orderedTeams.length && missingCaptain ? h('p', { class: 'help', role: 'status' }, 'Assign a Season 2 captain to each team selected in the draft order.') : null,
