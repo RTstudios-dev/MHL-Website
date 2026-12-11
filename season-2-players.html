@@ -345,10 +345,10 @@
     <td data-label="Position">${MHL.esc(player.position || '—')}</td>
     <td class="value-cell" data-label="Skater Value">${formatValue(player.skaterValue ?? player.value)}</td>
     <td class="value-cell" data-label="Goalie Value">${formatValue(player.goalieValue ?? player.value)}</td>`;
-  const tableHead = (action, actionLabel = 'Edit entry') => `<thead><tr><th class="l" scope="col">Player</th><th class="l" scope="col">Discord Username</th>
+  const tableHead = action => `<thead><tr><th class="l" scope="col">Player</th><th class="l" scope="col">Discord Username</th>
     <th scope="col">Hours on Puck</th><th scope="col">Position</th>
     <th scope="col">Skater Value (€)</th><th scope="col">Goalie Value (€)</th>
-    ${action ? `<th scope="col" aria-label="${MHL.esc(actionLabel)}"></th>` : ''}</tr></thead>`;
+    ${action ? '<th scope="col">Action</th>' : ''}</tr></thead>`;
 
   function draw() {
     drawTeamsBoard();
@@ -409,7 +409,7 @@
       return;
     }
     const showActions = showPickControls() || showBuyControls();
-    const playerTable = (players, includeActions) => `<div class="tbl-wrap signup-wrap"><table class="tbl signup-table${includeActions ? ' has-action' : ''}">${tableHead(includeActions, 'Actions')}
+    const playerTable = (players, includeActions) => `<div class="tbl-wrap signup-wrap"><table class="tbl signup-table${includeActions ? ' has-action' : ''}">${tableHead(includeActions)}
       <tbody>${players.map(player => `<tr>${playerCells(player)}${includeActions ? actionCell(player) : ''}</tr>`).join('')}</tbody>
     </table></div>`;
     host.innerHTML = `${list.length ? playerTable(list, showActions) : ''}

@@ -641,17 +641,17 @@ dialog.prompt-dialog::backdrop{background:#000b}
 }
 @media (max-width:1280px){
   .tbl-wrap{overflow:visible}
-  .tbl:not(.player-stats-table),.tbl:not(.player-stats-table) tbody{display:block;width:100%;min-width:0}
-  .tbl:not(.player-stats-table){table-layout:fixed}
-  .tbl:not(.player-stats-table) thead{display:none}
-  .tbl:not(.player-stats-table) tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;border-bottom:1px solid var(--line)}
-  .tbl:not(.player-stats-table) tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;width:100%;padding:7px 4px;text-align:left;border:0;overflow-wrap:anywhere}
-  .tbl:not(.player-stats-table) tbody td::before{content:attr(data-label);margin-bottom:4px;color:var(--muted);font-family:var(--body);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
-  .tbl:not(.player-stats-table) tbody td:nth-child(2){grid-column:span 3}
-  .tbl:not(.player-stats-table) .team{min-width:0;gap:8px;font-size:14px}
-  .tbl:not(.player-stats-table) .pts{width:auto;font-size:20px;text-align:left}
-  .tbl.mini:not(.player-stats-table) tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .tbl.mini:not(.player-stats-table) tbody td:nth-child(2){grid-column:span 2}
+  .tbl:not(.player-stats-table):not(.signup-table),.tbl:not(.player-stats-table):not(.signup-table) tbody{display:block;width:100%;min-width:0}
+  .tbl:not(.player-stats-table):not(.signup-table){table-layout:fixed}
+  .tbl:not(.player-stats-table):not(.signup-table) thead{display:none}
+  .tbl:not(.player-stats-table):not(.signup-table) tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;border-bottom:1px solid var(--line)}
+  .tbl:not(.player-stats-table):not(.signup-table) tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;width:100%;padding:7px 4px;text-align:left;border:0;overflow-wrap:anywhere}
+  .tbl:not(.player-stats-table):not(.signup-table) tbody td::before{content:attr(data-label);margin-bottom:4px;color:var(--muted);font-family:var(--body);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+  .tbl:not(.player-stats-table):not(.signup-table) tbody td:nth-child(2){grid-column:span 3}
+  .tbl:not(.player-stats-table):not(.signup-table) .team{min-width:0;gap:8px;font-size:14px}
+  .tbl:not(.player-stats-table):not(.signup-table) .pts{width:auto;font-size:20px;text-align:left}
+  .tbl.mini:not(.player-stats-table):not(.signup-table) tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tbl.mini:not(.player-stats-table):not(.signup-table) tbody td:nth-child(2){grid-column:span 2}
 }
 @media (max-width:560px){
   .home .tbl.mini{display:block;width:100%}
