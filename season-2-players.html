@@ -355,7 +355,8 @@
     const query = signupSearch.trim().toLocaleLowerCase();
     const captainIds = new Set(draftState.captainSignupIds || []);
     const seasonSignups = signups().filter(player => !player.pugOnly);
-    const unassignedSignups = seasonSignups.filter(player => !player.team);
+    const unassignedSignups = seasonSignups.filter(player =>
+      !player.team && !captainIds.has(player.id));
     const availableSignups = unassignedSignups.filter(player =>
       !captainIds.has(player.id) && draftPrice(player) > 0);
     const filteredSignups = unassignedSignups.filter(player => {
