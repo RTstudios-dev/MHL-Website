@@ -98,12 +98,14 @@
 .season2-team-empty{margin:4px 0 0;color:var(--muted);font-size:12px}
 .unvalued-players{margin-top:28px}
 .unvalued-players>h2{margin:0 0 12px;font-family:var(--disp);font-size:clamp(22px,3vw,30px);font-weight:500}
+.draft-admin-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:12px 0 24px}
+.draft-admin-controls[hidden]{display:none}
 @media(min-width:701px) and (max-width:1000px){.signup-table .signup-actions{align-items:flex-end;flex-direction:column;gap:4px}}
 @media(max-width:700px){
   .tbl.signup-table,.tbl.signup-table tbody{display:block;width:100%;min-width:0}
   .tbl.signup-table thead{display:none}
-  .tbl.signup-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:0 12px;border-bottom:1px solid var(--line)}
-  .tbl.signup-table tbody td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:10px 4px;text-align:left;border:0}
+  .tbl.signup-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0 12px;border-bottom:1px solid var(--line)}
+  .tbl.signup-table tbody tr>td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;width:auto;padding:10px 4px;text-align:left;border:0;overflow-wrap:break-word;word-break:normal}
   .tbl.signup-table tbody td:nth-child(2){grid-column:auto}
   .tbl.signup-table tbody td::before{content:attr(data-label);margin-bottom:4px;color:var(--muted);font-family:var(--body);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
   .tbl.signup-table .name-cell{grid-column:1/-1}
@@ -162,6 +164,10 @@
 </div>
 <div id="players"><div class="sk"></div></div>
 <p id="draftNotice" class="note" role="status" hidden></p>
+<div id="draftAdminControls" class="draft-admin-controls" role="group" aria-label="Draft navigation" hidden>
+  <button id="previousPick" class="btn line" type="button">Previous Pick</button>
+  <button id="nextPick" class="btn" type="button">Next pick</button>
+</div>
 </main>
 </div>
 </div>
@@ -190,6 +196,7 @@
   const ownHost = document.getElementById('yourEntry');
   const teamsBoard = document.getElementById('season2TeamsBoard');
   const draftNotice = document.getElementById('draftNotice');
+  const draftAdminControls = document.getElementById('draftAdminControls');
   const draftTeamOverlay = document.getElementById('draftTeamOverlay');
   const draftTeamPanelContent = document.getElementById('draftTeamPanelContent');
   const draftTeamToggle = document.getElementById('draftTeamToggle');
@@ -218,6 +225,9 @@
     draftTeamPanelContent.textContent = '';
     draftTeamPanelCollapsed = false;
     syncDraftPanelToggle();
+  };
+  const updateDraftAdminControls = () => {
+    draftAdminControls.hidden = !draftState.active || !!draftState.complete || !draftState.canControlDraft;
   };
   const drawCaps = site => {
     document.getElementById('iceCapValue').textContent = formatCap(site.iceCap);
@@ -428,6 +438,7 @@
     wasYourTurn = isYourTurn;
     observedTurnKey = turnKey;
     draftState = result;
+    updateDraftAdminControls();
     updateDraftTeamOverlay();
     if (result.complete)     draftNotice.textContent = 'The draft has no eligible affordable players remaining.';
     else draftNotice.textContent = '';
@@ -545,6 +556,30 @@
       pickingPlayer = false;
     }
   }
+  async function moveDraft(action) {
+    if (pickingPlayer) return;
+    pickingPlayer = true;
+    const buttons = [...draftAdminControls.querySelectorAll('button')];
+    buttons.forEach(button => { button.disabled = true; });
+    draftNotice.hidden = true;
+    try {
+      const response = await fetch('/api/draft/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not change the draft turn.');
+      await loadDraftState();
+      draw();
+    } catch (error) {
+      draftNotice.textContent = error.message || 'Could not change the draft turn.';
+      draftNotice.hidden = false;
+    } finally {
+      pickingPlayer = false;
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
   async function loadOwnEntry() {
     try {
       const sessionResponse = await fetch('/api/player/me', { cache: 'no-store' });
@@ -591,6 +626,8 @@
     draw();
   });
   select.addEventListener('change', draw);
+  document.getElementById('previousPick').addEventListener('click', () => moveDraft('previous'));
+  document.getElementById('nextPick').addEventListener('click', () => moveDraft('next'));
   const handlePickClick = event => {
     const button = event.target.closest('[data-pick-signup]');
     if (button && !button.disabled) pickPlayer(button.dataset.pickSignup);

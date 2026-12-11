@@ -1861,8 +1861,8 @@ const normalizeTransferRequests = data => {
   data.leagueTransferRequests = requests;
   return requests;
 };
-const currentDraftTurn = (data, draft) => {
-  if (!draft.active || !draft.order.length) return null;
+const eligibleDraftTurnIndexes = (data, draft) => {
+  if (!draft.active || !draft.order.length) return [];
   const pendingBuys = new Set((data.leagueTransferRequests || [])
     .filter(request => request.type === 'buy' && request.status === 'pending_admin')
     .map(request => request.signupId));
@@ -1871,13 +1871,22 @@ const currentDraftTurn = (data, draft) => {
   const available = data.signups.filter(signup =>
     !signup.pugOnly && !signup.team && !picked.has(signup.id) &&
     !captains.has(signup.id) && draftPrice(signup) > 0);
-  if (!available.length) return null;
-  if (data.season2Teams.length && data.season2Teams.every(team => draftBudget(data, draft, team.id) === 0)) return null;
+  if (!available.length) return [];
   const cheapest = Math.min(...available.map(draftPrice));
+  return draft.order.map((teamId, index) => {
+    const team = data.season2Teams.find(item => item.id === teamId);
+    return team && team.captainSignupId && draftBudget(data, draft, team.id) >= cheapest
+      ? index
+      : -1;
+  }).filter(index => index >= 0);
+};
+const currentDraftTurn = (data, draft) => {
+  const eligibleIndexes = new Set(eligibleDraftTurnIndexes(data, draft) || []);
   for (let offset = 0; offset < draft.order.length; offset++) {
     const index = (draft.nextIndex + offset) % draft.order.length;
+    if (!eligibleIndexes.has(index)) continue;
     const team = data.season2Teams.find(item => item.id === draft.order[index]);
-    if (team && team.captainSignupId && draftBudget(data, draft, team.id) >= cheapest) return { team, index };
+    if (team) return { team, index };
   }
   return null;
 };
@@ -6381,6 +6390,7 @@ const handleRequest = async (req, res) => {
         active: draft.active,
         showTeams: draft.showTeams,
         enableBuying: draft.enableBuying,
+        canControlDraft: !!player && player.steamId === MHL_PRO_ADMIN_STEAM_ID,
         turnStartedAt: draft.turnStartedAt,
         captainTeamId: captainTeam ? captainTeam.id : '',
         currentTeamId: turn ? turn.team.id : '',
@@ -6394,6 +6404,31 @@ const handleRequest = async (req, res) => {
         picks,
         complete,
       });
+    }
+    if (p === '/api/draft/control' && req.method === 'POST') {
+      const player = playerSession(req);
+      if (!player) return send(res, 401, { error: 'Sign in with the authorized Steam account.' });
+      if (player.steamId !== MHL_PRO_ADMIN_STEAM_ID)
+        return send(res, 403, { error: 'This Steam account cannot control the draft.' });
+      const body = JSON.parse(await readBody(req) || '{}');
+      if (!['next', 'previous'].includes(body.action))
+        return send(res, 400, { error: 'Choose Next pick or Previous Pick.' });
+      const data = readData();
+      const draft = normalizeDraft(data.draft, data.season2Teams, data.signups);
+      if (!draft.active) return send(res, 409, { error: 'The draft is not active.' });
+      const eligibleIndexes = eligibleDraftTurnIndexes(data, draft);
+      if (eligibleIndexes.length < 2)
+        return send(res, 409, { error: 'There is no other eligible captain turn.' });
+      const turn = currentDraftTurn(data, draft);
+      if (!turn) return send(res, 409, { error: 'The draft has no eligible affordable players remaining.' });
+      const currentIndex = eligibleIndexes.indexOf(turn.index);
+      const direction = body.action === 'next' ? 1 : -1;
+      const targetPosition = (currentIndex + direction + eligibleIndexes.length) % eligibleIndexes.length;
+      draft.nextIndex = eligibleIndexes[targetPosition];
+      draft.turnStartedAt = Date.now();
+      data.draft = draft;
+      writeData(data);
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/draft/pick' && req.method === 'POST') {
       const player = playerSession(req);
