@@ -75,6 +75,7 @@
 .season2-teams-board[hidden]{display:none}
 .season2-teams-board h2{margin:0 0 14px;font-family:var(--disp);font-size:clamp(22px,3vw,34px);font-weight:500}
 .season2-team-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;min-width:900px}
+.season2-team-grid.has-fourteen-teams{grid-template-columns:repeat(7,minmax(0,1fr));min-width:1050px}
 .season2-team-card{min-width:0;padding:12px;border:1px solid transparent;background:transparent}
 .season2-team-card.is-picking{outline:2px solid var(--gold);outline-offset:-2px;box-shadow:0 0 16px rgba(216,177,93,.22)}
 .season2-team-divider{grid-column:1/-1;height:0;border-top:2px solid var(--gold)}
@@ -319,6 +320,8 @@
       teamsBoard.replaceChildren();
       return;
     }
+    const teams = Array.isArray(draftState.teams) ? draftState.teams : [];
+    const teamsPerRow = teams.length === 14 ? 7 : 6;
     const title = draftState.active
       ? draftState.complete
         ? 'Season 2 Teams - <strong>Finished</strong>'
@@ -330,12 +333,15 @@
         notation: 'compact', maximumFractionDigits: 0,
       }).format(amount);
     };
-    teamsBoard.innerHTML = `<h2 id="season2TeamsTitle">${title}</h2><div class="season2-team-grid">${
-      (draftState.teams || []).map((team, index) => {
+    teamsBoard.innerHTML = `<h2 id="season2TeamsTitle">${title}</h2><div class="season2-team-grid${teams.length === 14 ? ' has-fourteen-teams' : ''}">${
+      teams.map((team, index) => {
         const roster = teamRosterHtml(team);
         const teamLogo = teamLogoMarkup(team);
         const isPicking = draftState.active && !draftState.complete && team.id === draftState.currentTeamId;
-        return `${index === 6 ? '<div class="season2-team-divider" role="separator" aria-label="Teams 1 through 6 separated from remaining teams"></div>' : ''}<article class="season2-team-card${isPicking ? ' is-picking' : ''}"${isPicking ? ' aria-current="true"' : ''}><div class="season2-team-logo team-logo-container">${teamLogo}</div>
+        const divider = index === teamsPerRow
+          ? `<div class="season2-team-divider" role="separator" aria-label="Teams 1 through ${teamsPerRow} separated from remaining teams"></div>`
+          : '';
+        return `${divider}<article class="season2-team-card${isPicking ? ' is-picking' : ''}"${isPicking ? ' aria-current="true"' : ''}><div class="season2-team-logo team-logo-container">${teamLogo}</div>
           <div class="season2-team-budget">${MHL.esc(compactBudget(team.remainingBudget))}</div>
           <h3 title="${MHL.esc(team.name)}">${MHL.esc(team.name)}</h3>
           ${roster ? `<ol class="season2-team-roster">${roster}</ol>` : '<p class="season2-team-empty">No players yet.</p>'}</article>`;

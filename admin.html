@@ -199,6 +199,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .signup-sortbar .signup-search{display:grid;flex:1;max-width:300px;gap:4px}
 .signup-search input{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 10px;min-height:42px;width:100%;border-radius:0}
 .signup-table[hidden]{display:none}
+.signup-table .signup-name-input{width:40ch;min-width:40ch;max-width:none}
 .caps-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:640px;margin-bottom:16px}
 .checkline{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
 .season1-player-checklist{display:flex;flex-direction:column;gap:6px}
@@ -2899,7 +2900,14 @@ const MHLA = (() => {
       list.length ? h('div', { class: 'pwrap' }, h('table', { class: 'ptable signup-table', hidden: visibleSignupCount === 0 },
         h('thead', {}, h('tr', {}, ['In-game name', 'Discord username', 'Steam profile link', 'Manual Steam ID', 'Hours on Puck', 'Position', 'Captain?', 'Team', 'Skater Value (€)', 'Goalie Value (€)', 'Profile picture', 'Actions'].map(x => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, list.map(signup => h('tr', { hidden: !matchesSearch(signup), 'data-signup-id': signup.id },
-          h('td', {}, text(signup, 'name', { maxlength: 40, 'aria-label': `In-game name for ${signup.name}`, required: true })),
+          h('td', {}, text(signup, 'name', {
+            class: 'signup-name-input',
+            maxlength: 40,
+            size: 40,
+            title: signup.name || '',
+            'aria-label': `In-game name for ${signup.name}`,
+            required: true,
+          })),
           h('td', {}, text(signup, 'discord', { maxlength: 80, 'aria-label': `Discord username for ${signup.name}`, required: true })),
           h('td', {}, steamUrlInput(signup)),
           h('td', { 'data-manual-steam-id': '' }, steamIdInUrl(signup.steam) ? '—' : manualSteamIdInput(signup)),
