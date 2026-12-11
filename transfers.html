@@ -86,9 +86,9 @@
     });
   };
   window.addEventListener('resize', fitPlayerBanners);
-  const requestTeam = (team, fallbackName, players) => {
+  const requestTeam = (team, fallbackName, players, className = '') => {
     const section = document.createElement('section');
-    section.className = 'transfer-request-team';
+    section.className = `transfer-request-team${className ? ` ${className}` : ''}`;
     const heading = document.createElement('div');
     heading.className = 'transfer-request-team-heading';
     heading.innerHTML = team
@@ -474,6 +474,7 @@
         cancel.onclick = async () => { try { await api('/api/captain/transfers/cancel', { method: 'POST', body: JSON.stringify({ requestId: request.id }) }); await load(); } catch (error) { alert(error.message); } };
         row.append(cancel);
       } else {
+        row.classList.add('transfer-request-row-trade');
         const fromTeam = state.teams.find(team => team.id === request.fromTeamId);
         const toTeam = state.teams.find(team => team.id === request.toTeamId);
         summary.innerHTML = `<strong>Trade proposal</strong>${request.message ? `<span>${esc(request.message)}</span>` : ''}<span>${request.status === 'pending_recipient' ? `Pending your response in ${esc(state.team.name)}` : 'Awaiting league admin'}</span>`;
@@ -483,9 +484,9 @@
         offersFor.className = 'transfer-request-trade-label';
         offersFor.textContent = 'offers for';
         tradeGroups.append(
-          requestTeam(fromTeam, request.fromTeamName, request.offeredPlayers),
+          requestTeam(fromTeam, request.fromTeamName, request.offeredPlayers, 'transfer-request-trade-side'),
           offersFor,
-          requestTeam(toTeam, request.toTeamName, request.targetPlayers),
+          requestTeam(toTeam, request.toTeamName, request.targetPlayers, 'transfer-request-trade-side'),
         );
         details.append(tradeGroups);
         if (request.status === 'pending_recipient' && request.toTeamId === state.team.id) {

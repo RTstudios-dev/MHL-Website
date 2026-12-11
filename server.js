@@ -1734,7 +1734,11 @@ const modRosterSnapshot = data => {
       statsAvailable: true,
     });
   }
-  return { iceCap: num(data.site && data.site.iceCap, Number.MAX_SAFE_INTEGER), players };
+  return {
+    iceCap: num(data.site && data.site.iceCap, Number.MAX_SAFE_INTEGER),
+    statXp: data.achievementConfig.statXp,
+    players,
+  };
 };
 function syncSignupPlayers(data) {
   const playersBySignupId = new Map(data.players.filter(player => player.signupId).map(player => [player.signupId, player]));
