@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net4.8</TargetFramework>
+    <AssemblyName>MHL</AssemblyName>
+    <RootNamespace>TinyBarnStubby</RootNamespace>
+    <Version>2.15</Version>
+    <MhlBuildId>$([System.DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))</MhlBuildId>
+    <InformationalVersion>$(Version)+build.$(MhlBuildId)</InformationalVersion>
+    <PuckManagedDir Condition="'$(PuckManagedDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Puck\Puck_Data\Managed</PuckManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Libs Include="$(PuckManagedDir)\*.dll" Exclude="$(PuckManagedDir)\System.*.dll" />
+
+    <Reference Include="@(Libs)">
+      <HintPath>%(Libs.FullPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <None Update="MHL-Ice.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
