@@ -7262,19 +7262,34 @@ const handleRequest = async (req, res) => {
           return send(res, 403, { error: 'Re-authenticate in the MHL Pro tab to edit its settings.' });
       }
       const currentExclusions = new Set(Array.isArray(current.playerListExclusions) ? current.playerListExclusions : []);
-      const requestedSignups = Array.isArray(incoming.signups) ? incoming.signups : current.signups;
-      const incomingSignupIds = new Set(requestedSignups
+      const rawIncomingSignups = Array.isArray(incoming.signups) ? incoming.signups : current.signups;
+      const incomingSignupIds = new Set(rawIncomingSignups
+        .filter(signup => signup && typeof signup === 'object')
+        .map(signup => signup.id));
+      const removedSignups = current.signups
+        .filter(signup => !incomingSignupIds.has(signup.id))
+        .map(signup => ({ ...signup, pugOnly: true, team: '' }));
+      const removedSignupIds = new Set(removedSignups.map(signup => signup.id));
+      const requestedSignups = [...rawIncomingSignups, ...removedSignups];
+      const requestedSignupIds = new Set(requestedSignups
         .filter(signup => signup && typeof signup === 'object')
         .map(signup => signup.id));
       const removedExcludedSignupIds = new Set([...currentExclusions]
-        .filter(signupId => !incomingSignupIds.has(signupId)));
+        .filter(signupId => !requestedSignupIds.has(signupId)));
       const incomingPlayers = Array.isArray(incoming.players) ? incoming.players : [];
+      const preservedPlayers = current.players.filter(player => removedSignupIds.has(player.signupId));
+      const preservedPlayerIds = new Set(preservedPlayers.map(player => player.id));
       const clean = sanitize({
         ...incoming,
         achievementConfig: incoming.achievementConfig || current.achievementConfig,
         signups: requestedSignups,
-        players: incomingPlayers.filter(player =>
-          !(player && removedExcludedSignupIds.has(player.signupId))),
+        players: [
+          ...incomingPlayers.filter(player =>
+            !(player && (removedExcludedSignupIds.has(player.signupId)
+              || preservedPlayerIds.has(player.id)
+              || removedSignupIds.has(player.signupId)))),
+          ...preservedPlayers,
+        ],
       });
       if (!hasMhlProAdminAccess ||
           !incoming.mhlPro || typeof incoming.mhlPro !== 'object' || Array.isArray(incoming.mhlPro))
@@ -7330,6 +7345,11 @@ const handleRequest = async (req, res) => {
       clean.season2TrackedMatches = Array.isArray(current.season2TrackedMatches)
         ? current.season2TrackedMatches
         : [];
+      clean.season2Teams.forEach(team => {
+        if (removedSignupIds.has(team.captainSignupId) ||
+            clean.signups.some(signup => signup.id === team.captainSignupId && signup.pugOnly))
+          team.captainSignupId = '';
+      });
       clean.unclassifiedTrackedGames = Array.isArray(current.unclassifiedTrackedGames)
         ? current.unclassifiedTrackedGames
         : [];

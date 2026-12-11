@@ -2821,25 +2821,13 @@ const MHLA = (() => {
       },
     });
     const removeSignup = signup => {
-      if (!confirm(`Remove ${signup.name || 'this signup'} from Season 2 Player Sign Ups? This is separate from removing a player in the Players tab. Press Save changes to apply.`)) return;
-      const wasExcluded = D.playerListExclusions.includes(signup.id);
-      if (wasExcluded) {
-        D.players = D.players.filter(player => player.signupId !== signup.id);
-        D.playerListExclusions = D.playerListExclusions.filter(id => id !== signup.id);
-      } else {
-        D.players.filter(player => player.signupId === signup.id).forEach(player => {
-          player.signupId = '';
-          player.steam = '';
-          player.signupPosition = '';
-          player.captain = '';
-        });
-      }
-      D.signups = D.signups.filter(item => item.id !== signup.id);
+      if (!confirm(`Remove ${signup.name || 'this signup'} from Season 2 Player Sign Ups? Their profile and stats will remain unchanged in the Players list. Press Save changes to apply.`)) return;
+      signup.pugOnly = true;
+      signup.team = '';
       D.season2Teams.forEach(team => {
         if (team.captainSignupId === signup.id) team.captainSignupId = '';
       });
       D.draft.picks = D.draft.picks.filter(pick => pick.signupId !== signup.id);
-      delete trackedStatsEdits[signup.id];
       touch(); draw();
     };
     const banSteamId = signup => {
@@ -2870,7 +2858,7 @@ const MHLA = (() => {
     }, 'Clear all team assignments');
     return [
       head('Season 2 Player Sign Ups', clearTeams),
-      h('p', { class: 'help' }, "Edit signup answers, assign a team, and set each player's Skater and Goalie Values in euros here. Remove a signup independently, or permanently ban its Steam ID from future signup submissions. Steam profile links are only shown in admin."),
+      h('p', { class: 'help' }, "Edit signup answers, assign a team, and set each player's Skater and Goalie Values in euros here. Removing a signup only removes its Season 2 row; the player's profile and stats remain in Players. You can also permanently ban its Steam ID from future signup submissions. Steam profile links are only shown in admin."),
       h('div', { class: 'caps-edit ed' },
         field('Ice Cap €', capInput('iceCap', 'Ice Cap €')),
         field('Team Cap €', capInput('teamCap', 'Team Cap €'))),
