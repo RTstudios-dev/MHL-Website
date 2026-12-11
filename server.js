@@ -24,6 +24,7 @@ const {
   levelTier,
   playerAchievementList,
   resetAchievementPeriods,
+  syncProgressXp,
 } = require('./achievement-system');
 
 const PORT = process.env.PORT || 3000;
@@ -1523,6 +1524,7 @@ const playerAchievementProgressFor = (data, signup) => {
 };
 const levelBadgeFor = (data, signup) => {
   const progress = playerAchievementProgressFor(data, signup);
+  syncProgressXp(progress, trackedStatsFor(data, signup.id), data.achievementConfig);
   const xp = progress.xp;
   return {
     xp,
@@ -1577,8 +1579,13 @@ const achievementRewardFor = (data, achievement) => {
 const playerAchievementsPayloadFor = (data, signup) => {
   const progress = playerAchievementProgressFor(data, signup);
   const reset = resetAchievementPeriods(progress);
+  const xpSync = syncProgressXp(
+    reset.progress,
+    trackedStatsFor(data, signup.id),
+    data.achievementConfig,
+  );
   data.playerAchievementProgress[signup.id] = reset.progress;
-  if (reset.changed) writeData(data);
+  if (reset.changed || xpSync.changed) writeData(data);
   return {
     xp: reset.progress.xp,
     level: levelForXp(reset.progress.xp),
@@ -2316,6 +2323,15 @@ const trackedStatsFor = (data, signupId, seasonTwo = false) => {
     gamesWith30Saves: num(raw && raw.gamesWith30Saves, Number.MAX_SAFE_INTEGER),
     donations: totalDonationCentsForSignup(data, signupId) / 100,
   };
+};
+const trackedStatsBeforeGame = (lifetimeStats, gameStats) => {
+  const previous = { ...lifetimeStats };
+  for (const [key, rawAmount] of Object.entries(gameStats || {})) {
+    const amount = Number(rawAmount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    previous[key] = Math.max(0, (Number(previous[key]) || 0) - amount);
+  }
+  return previous;
 };
 const totalDonationCentsForSignup = (data, signupId) => {
   const signup = (data.signups || []).find(item => item.id === signupId);
@@ -3924,7 +3940,7 @@ const normalizeStatsReports = rawReports => {
         return { error: 'A stats report has an invalid player roster.' };
       }
       participantSteamIds.add(steamId);
-      players.push({ steamId, team });
+      players.push({ steamId, team, name: str(rawPlayer && rawPlayer.name, 80) });
     }
 
     totalEvents += rawReport.events.length;
@@ -4035,7 +4051,78 @@ const normalizeStatsReports = rawReports => {
     return { error: 'The stats payload contains no events.' };
   return { reports };
 };
+const ensureTrackedPlayerProfiles = (data, reports) => {
+  const trackedSteamIds = new Set();
+  const namesBySteamId = new Map();
+  const addTrackedSteamId = steamId => {
+    if (/^\d{17}$/.test(steamId)) trackedSteamIds.add(steamId);
+  };
+  for (const report of reports) {
+    for (const player of report.players || []) {
+      if (player.name && !namesBySteamId.has(player.steamId))
+        namesBySteamId.set(player.steamId, player.name);
+    }
+    for (const event of report.events) {
+      if (event.type === 'goal') {
+        addTrackedSteamId(event.scorerSteamId);
+        addTrackedSteamId(event.assist1SteamId);
+        addTrackedSteamId(event.assist2SteamId);
+      } else {
+        addTrackedSteamId(event.steamId);
+      }
+    }
+  }
+
+  const signupBySteamId = new Map();
+  const duplicateSteamIds = new Set();
+  for (const signup of data.signups) {
+    const steamId = signupSteamId(signup);
+    if (!/^\d{17}$/.test(steamId)) continue;
+    if (signupBySteamId.has(steamId)) duplicateSteamIds.add(steamId);
+    else signupBySteamId.set(steamId, signup);
+  }
+
+  const newSteamIds = [];
+  for (const steamId of trackedSteamIds) {
+    if (duplicateSteamIds.has(steamId))
+      return { error: 'Duplicate Steam accounts are linked to MHL signups.' };
+    if (signupBySteamId.has(steamId) || data.bannedSteamIds.includes(steamId))
+      continue;
+    newSteamIds.push(steamId);
+  }
+  if (data.signups.length + newSteamIds.length > 5000)
+    return { error: 'The player list is currently full; tracked player profiles could not be created.' };
+
+  for (const steamId of newSteamIds) {
+    const signup = {
+      id: crypto.randomUUID(),
+      discord: '',
+      steam: `https://steamcommunity.com/profiles/${steamId}`,
+      steamId,
+      name: str(namesBySteamId.get(steamId), 40) || `Player ${steamId.slice(-6)}`,
+      hours: 0,
+      position: 'Flexible',
+      captain: 'No',
+      europeanLeagueAcknowledgement: false,
+      team: '',
+      photo: '',
+      cardArtwork: '',
+      skaterValue: 0,
+      goalieValue: 0,
+      pugOnly: true,
+      bannerConfig: sanitizeBannerConfig({ poseId: data.bannerDefaults.poseId }),
+    };
+    data.signups.push(signup);
+    signupBySteamId.set(steamId, signup);
+  }
+
+  if (newSteamIds.length > 0) syncSignupPlayers(data);
+  return { changed: newSteamIds.length > 0 };
+};
 const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
+  const profileResult = ensureTrackedPlayerProfiles(data, reports);
+  if (profileResult.error) return profileResult;
+
   const signupBySteamId = new Map();
   for (const signup of data.signups) {
     const steamId = signupSteamId(signup);
@@ -4050,6 +4137,7 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
   const playerStats = data[statsKey] && typeof data[statsKey] === 'object'
     ? data[statsKey]
     : {};
+  data[statsKey] = playerStats;
   const trackedIds = Array.isArray(data[eventIdsKey])
     ? data[eventIdsKey].filter(id => typeof id === 'string')
     : [];
@@ -4214,11 +4302,15 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
           if (!stats || typeof stats !== 'object') continue;
           const progress = playerAchievementProgressFor(data, { id: signupId });
           const wasProcessed = progress.processedGameIds.includes(report.gameId);
+          const lifetimeStats = trackedStatsFor(data, signupId);
           const result = applyCompletedGame({
             storedProgress: progress,
             gameId: report.gameId,
             gameStats: stats,
-            lifetimeStats: playerStats[signupId] || emptyTrackedStats(),
+            lifetimeStats,
+            lifetimeStatsBefore: seasonTwo
+              ? lifetimeStats
+              : trackedStatsBeforeGame(lifetimeStats, stats),
             config: data.achievementConfig,
             timestamp: Date.now(),
           });
@@ -4237,7 +4329,10 @@ const applyStatsReportsToBucket = (data, reports, seasonTwo) => {
       ? trimTrackedStatGames(data.trackedStatGames, pendingTrackedGameIds(data))
       : [];
   }
-  return { accepted, ignored, credited, unmatched, achievementProgressChanged };
+  return {
+    accepted, ignored, credited, unmatched, achievementProgressChanged,
+    profilesChanged: profileResult.changed,
+  };
 };
 const applyStatsReports = (data, reports) => {
   const combined = {
@@ -4246,6 +4341,7 @@ const applyStatsReports = (data, reports) => {
     credited: 0,
     unmatched: 0,
     achievementProgressChanged: false,
+    profilesChanged: false,
   };
   for (const seasonTwo of [false, true]) {
     const target = seasonTwo ? 'season2' : 'pug';
@@ -4261,6 +4357,7 @@ const applyStatsReports = (data, reports) => {
     combined.unmatched += result.unmatched;
     combined.achievementProgressChanged = combined.achievementProgressChanged
       || result.achievementProgressChanged;
+    combined.profilesChanged = combined.profilesChanged || result.profilesChanged;
   }
   return combined;
 };
@@ -4297,6 +4394,9 @@ const processLiveTrackedReport = (data, report) => {
 
   if (data.season2TrackedMatches.some(match => match.id === report.gameId))
     return { accepted: 0, ignored: report.events.length, changed: false };
+
+  const profileResult = ensureTrackedPlayerProfiles(data, [report]);
+  if (profileResult.error) return profileResult;
 
   let game = data.unclassifiedTrackedGames.find(entry => entry.id === report.gameId);
   if (!game) {
@@ -4527,7 +4627,7 @@ const importStatsReports = (rawReports, logContext = null) => {
       duplicates: result.ignored,
     });
     writeData(data);
-  } else if (result.accepted > 0 || result.achievementProgressChanged) {
+  } else if (result.accepted > 0 || result.achievementProgressChanged || result.profilesChanged) {
     writeData(data);
   }
   return result;
@@ -4813,7 +4913,8 @@ const handleStatsPush = async (req, res) => {
       return send(res, 400, { error: result.error });
     if (result.accepted === 0 && result.ignored > 0)
       return send(res, 200, { status: 'duplicate' });
-    return send(res, 200, { status: 'imported', ...result });
+    const { profilesChanged, ...response } = result;
+    return send(res, 200, { status: 'imported', ...response });
   } catch (error) {
     const message = error && error.message ? error.message : String(error);
     console.error('[stats-import] Failed to store stats for ' + serverId + ': ' + message);
@@ -6661,8 +6762,9 @@ const handleRequest = async (req, res) => {
         ? processLiveTrackedReport(data, report)
         : applyStatsReports(data, normalized.reports);
       if (result.error) return send(res, 409, { error: result.error });
-      if (result.changed || result.accepted > 0 || result.achievementProgressChanged) writeData(data);
-      const { changed, ...response } = result;
+      if (result.changed || result.accepted > 0 ||
+          result.achievementProgressChanged || result.profilesChanged) writeData(data);
+      const { changed, profilesChanged, ...response } = result;
       return send(res, 200, response);
     }
     if (p === '/api/admin/season2-tracked-match/accept' && req.method === 'POST') {
@@ -6758,8 +6860,10 @@ const handleRequest = async (req, res) => {
       const data = readData();
       const result = applyStatsReports(data, normalized.reports);
       if (result.error) return send(res, 409, { error: result.error });
-      if (result.accepted > 0 || result.achievementProgressChanged) writeData(data);
-      return send(res, 200, result);
+      if (result.accepted > 0 || result.achievementProgressChanged || result.profilesChanged)
+        writeData(data);
+      const { profilesChanged, ...response } = result;
+      return send(res, 200, response);
     }
     if (p === '/api/admin/reports/resolve' && req.method === 'POST') {
       if (!isAdmin(req)) return send(res, 401, { error: 'Not logged in' });
@@ -6848,22 +6952,8 @@ const handleRequest = async (req, res) => {
       if (data.draft.active)
         data.draft.picks.forEach(pick => { signupsById.get(pick.signupId).team = pick.teamId; });
       if (syncSignupPlayers(data)) writeData(data);
-      const connectedSteamAccounts = new Set();
-      const addConnectedSteamAccount = (profile, steamId = '') => {
-        const validId = /^\d{17}$/.test(String(steamId || ''))
-          ? String(steamId)
-          : steamIdFromProfileUrl(profile);
-        const key = validId ? 'steam:' + validId : steamKey(profile);
-        if (key) connectedSteamAccounts.add(key);
-      };
-      data.signups.forEach(signup => addConnectedSteamAccount(signup.steam, signupSteamId(signup)));
       const signupById = new Map(data.signups.map(signup => [signup.id, signup]));
-      data.players.forEach(player => {
-        const signup = signupById.get(player.signupId);
-        if (signup) addConnectedSteamAccount(signup.steam, signupSteamId(signup));
-        else addConnectedSteamAccount(player.steam, player.steamId);
-      });
-      data.activePlayerCount = connectedSteamAccounts.size;
+      data.activePlayerCount = data.players.length;
       attachTrackedStats(data);
       data.players = data.players.map(player => {
         const signup = signupById.get(player.signupId);

@@ -373,8 +373,8 @@ dialog.prompt-dialog::backdrop{background:#000b}
 .home-countdown>p{color:var(--ink);font-size:14px;font-weight:700}
 .home-countdown-controls{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%}
 .home-countdown-clock[hidden],.home-countdown-stream[hidden],.home-draft-watch[hidden]{display:none}
-.home-countdown-stream{display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid #9146ff;border-radius:4px;color:#9146ff;transition:background .2s,color .2s}
-.home-countdown-stream:hover{background:#9146ff;color:#fff}
+.home-countdown-stream{display:grid;place-items:center;flex:none;width:44px;height:44px;transform:translateY(-8px);border:0;border-radius:50%;background:#9146ff;color:#fff;box-shadow:none;transition:background .2s}
+.home-countdown-stream:hover{background:#772ce8;color:#fff;box-shadow:none}
 .home-countdown-stream svg,.home-draft-watch svg{width:22px;height:22px;fill:currentColor}
 .home-draft-watch{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 18px;font-size:14px}
 @media(max-width:420px){.home-countdown-controls{gap:8px}.home-countdown-clock{grid-template-columns:repeat(4,minmax(44px,1fr));gap:5px}.home-countdown-stream{width:40px;height:40px}}
@@ -1079,4 +1079,19 @@ body .login h1,body .panel h2,body .panel h3{font-weight:800}
 .showcase-season,.hub-cards .showcase-season{
   background-color:transparent;
   background-image:linear-gradient(180deg,rgba(153,255,255,.2),rgba(11,24,39,.97) 68%)
+}
+.btn.home-draft-watch:not(.line):not(.del),
+body.season2-theme .btn.home-draft-watch:not(.line):not(.del){
+  border:1px solid #9146ff;
+  border-radius:999px;
+  background:#9146ff;
+  color:#fff;
+  box-shadow:none
+}
+.btn.home-draft-watch:not(.line):not(.del):hover,
+body.season2-theme .btn.home-draft-watch:not(.line):not(.del):hover{
+  border-color:#772ce8;
+  background:#772ce8;
+  color:#fff;
+  box-shadow:none
 }

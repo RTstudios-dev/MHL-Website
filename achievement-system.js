@@ -90,6 +90,8 @@ const requirementProgress = (requirements, requireAllStats, stats) => {
 
 const createProgress = () => ({
   xp: 0,
+  statXp: 0,
+  achievementXp: 0,
   dailyPeriod: '',
   weeklyPeriod: '',
   dailyStats: {},
@@ -152,8 +154,40 @@ const addXp = (progress, amount) => {
   const value = Math.floor(Number(amount) || 0);
   if (value <= 0) return 0;
   const before = progress.xp;
+  progress.achievementXp = Math.min(Number.MAX_SAFE_INTEGER,
+    progress.achievementXp + value);
   progress.xp = Math.min(Number.MAX_SAFE_INTEGER, before + value);
   return progress.xp - before;
+};
+
+const statXpFor = (stats, config) => {
+  const metrics = metricValues(stats);
+  let total = 0;
+  for (const [key, rawRate] of Object.entries(config && config.statXp || {})) {
+    const rate = Number(rawRate);
+    if (!Number.isFinite(rate) || rate <= 0) continue;
+    total = Math.min(Number.MAX_SAFE_INTEGER,
+      total + Math.floor(statValue(metrics, key) * rate));
+  }
+  return total;
+};
+
+const syncProgressXp = (progress, lifetimeStats, config) => {
+  const before = progress.xp;
+  const beforeStatXp = progress.statXp;
+  const validAchievementXp = Number.isSafeInteger(progress.achievementXp)
+    && progress.achievementXp >= 0;
+  if (!validAchievementXp) {
+    const previousStatXp = statXpFor(progress.baseStats, config);
+    progress.achievementXp = Math.max(0, progress.xp - previousStatXp);
+  }
+  progress.statXp = statXpFor(lifetimeStats, config);
+  progress.xp = Math.min(Number.MAX_SAFE_INTEGER,
+    progress.achievementXp + progress.statXp);
+  return {
+    progress,
+    changed: before !== progress.xp || beforeStatXp !== progress.statXp || !validAchievementXp,
+  };
 };
 
 const applyCompletedGame = ({
@@ -161,12 +195,19 @@ const applyCompletedGame = ({
   gameId,
   gameStats,
   lifetimeStats,
+  lifetimeStatsBefore,
   config,
   timestamp = Date.now(),
 }) => {
   const progress = ensureProgress(storedProgress);
-  if (!gameId || progress.processedGameIds.includes(gameId))
+  syncProgressXp(progress, progress.baseStats, config);
+  syncProgressXp(progress, lifetimeStatsBefore || progress.baseStats, config);
+  const beforeLevel = levelForXp(progress.xp);
+  const beforeXp = progress.xp;
+  if (!gameId || progress.processedGameIds.includes(gameId)) {
+    syncProgressXp(progress, lifetimeStats || progress.baseStats, config);
     return { progress, xpGained: 0, completions: [], leveledUp: [] };
+  }
 
   progress.processedGameIds.push(gameId);
   if (progress.processedGameIds.length > MAX_PROCESSED_GAMES)
@@ -179,15 +220,6 @@ const applyCompletedGame = ({
   addStats(progress.dailyStats, increments);
   addStats(progress.weeklyStats, increments);
 
-  const beforeLevel = levelForXp(progress.xp);
-  let xpGained = 0;
-  const statXp = config && config.statXp || {};
-  for (const [key, rate] of Object.entries(statXp)) {
-    const value = statValue(increments, key);
-    const xp = Math.floor(value * Math.max(0, Number(rate) || 0));
-    xpGained += addXp(progress, xp);
-  }
-
   const completions = [];
   const evaluate = (category, stats, completedIds) => {
     const achievements = Array.isArray(config && config[category]) ? config[category] : [];
@@ -198,7 +230,6 @@ const applyCompletedGame = ({
       if (!state.complete) continue;
       completedIds.push(achievement.id);
       const earned = addXp(progress, achievement.xp);
-      xpGained += earned;
       const completion = {
         id: achievement.id,
         category,
@@ -224,6 +255,8 @@ const applyCompletedGame = ({
   evaluate('weekly', progress.weeklyStats, progress.weeklyCompletedIds);
   evaluate('base', progress.baseStats, progress.baseCompletedIds);
 
+  syncProgressXp(progress, lifetimeStats || progress.baseStats, config);
+  const xpGained = Math.max(0, progress.xp - beforeXp);
   const afterLevel = levelForXp(progress.xp);
   const leveledUp = [];
   for (let level = beforeLevel + 1; level <= afterLevel; level++) {
@@ -281,4 +314,5 @@ module.exports = {
   playerAchievementList,
   requirementProgress,
   resetAchievementPeriods,
+  syncProgressXp,
 };

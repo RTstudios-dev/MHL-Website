@@ -4458,7 +4458,7 @@ const MHLA = (() => {
         : h('div', { class: 'empty' }, h('b', {}, 'No achievements yet')),
       head('XP for tracked game statistics'),
       h('p', { class: 'help' },
-        'These rates are added once per completed game, based on the player’s statistics for that game. Set a rate of 0 to disable XP for a statistic.'),
+        'Each rate is multiplied by the player’s PUG lifetime total for that statistic. Changing a rate recalculates PUG stat XP; set a rate of 0 to disable XP for that statistic.'),
       h('div', { class: 'achievement-stat-xp-grid' }, statXpRows),
       head('Level badge border'),
       h('p', { class: 'help' },
