@@ -1810,20 +1810,29 @@ const draftBudget = (data, draft, teamId) => Math.max(0,
 const pendingBuySpend = (data, teamId) => (data.leagueTransferRequests || [])
   .filter(request => request.type === 'buy' && request.fromTeamId === teamId && request.status === 'pending_admin')
   .reduce((sum, request) => sum + (Number(request.price) || 0), 0);
+const captainSignupIdForTeam = (data, teamId) =>
+  data.season2Teams.find(team => team.id === teamId)?.captainSignupId || '';
+const teamRosterValue = (data, teamId, signupIds) => {
+  const captainSignupId = captainSignupIdForTeam(data, teamId);
+  return data.signups
+    .filter(signup => signupIds ? signupIds.has(signup.id) : signup.team === teamId)
+    .reduce((sum, signup) => sum + (signup.id === captainSignupId ? 0 : draftPrice(signup)), 0);
+};
 const draftTeamSpend = (data, draft, teamId) => {
+  const captainSignupId = captainSignupIdForTeam(data, teamId);
   const pickedIds = new Set();
   const pickedSpend = draft.picks.filter(pick => pick.teamId === teamId).reduce((sum, pick) => {
     pickedIds.add(pick.signupId);
-    return sum + pick.price;
+    return sum + (pick.signupId === captainSignupId ? 0 : pick.price);
   }, 0);
   const assignedSpend = data.signups
-    .filter(signup => signup.team === teamId && !pickedIds.has(signup.id))
+    .filter(signup => signup.team === teamId
+      && signup.id !== captainSignupId
+      && !pickedIds.has(signup.id))
     .reduce((sum, signup) => sum + draftPrice(signup), 0);
   return pickedSpend + assignedSpend + pendingBuySpend(data, teamId);
 };
-const transferRosterValue = (data, teamId) => data.signups
-  .filter(signup => signup.team === teamId)
-  .reduce((sum, signup) => sum + draftPrice(signup), 0);
+const transferRosterValue = (data, teamId) => teamRosterValue(data, teamId);
 const transferRemainingBudget = (data, teamId) =>
   Math.max(0, num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER)
     - transferRosterValue(data, teamId) - pendingBuySpend(data, teamId));
@@ -6271,8 +6280,8 @@ const handleRequest = async (req, res) => {
       const toAfterIds = new Set(data.signups.filter(signup => signup.team === toTeamId).map(signup => signup.id));
       targets.forEach(signup => toAfterIds.delete(signup.id));
       offered.forEach(signup => toAfterIds.add(signup.id));
-      const fromAfterValue = data.signups.filter(signup => fromAfterIds.has(signup.id)).reduce((sum, signup) => sum + draftPrice(signup), 0);
-      const toAfterValue = data.signups.filter(signup => toAfterIds.has(signup.id)).reduce((sum, signup) => sum + draftPrice(signup), 0);
+      const fromAfterValue = teamRosterValue(data, fromTeam.id, fromAfterIds);
+      const toAfterValue = teamRosterValue(data, toTeamId, toAfterIds);
       if (fromAfterValue > teamCap || toAfterValue > teamCap)
         return send(res, 409, { error: 'This trade would exceed either team’s team budget.' });
       normalizeTransferRequests(data);
@@ -7176,14 +7185,18 @@ const handleRequest = async (req, res) => {
               !targets.every(signup => signup.team === request.toTeamId))
             return send(res, 409, { error: 'The trade no longer matches the team rosters.' });
           const teamCap = num(data.site && data.site.teamCap, Number.MAX_SAFE_INTEGER);
-          const fromValue = data.signups
+          const fromAfterIds = new Set(data.signups
             .filter(signup => signup.team === request.fromTeamId)
-            .reduce((sum, signup) => sum + (offered.includes(signup) ? 0 : draftPrice(signup)), 0)
-            + targets.reduce((sum, signup) => sum + draftPrice(signup), 0);
-          const toValue = data.signups
+            .map(signup => signup.id));
+          offered.forEach(signup => fromAfterIds.delete(signup.id));
+          targets.forEach(signup => fromAfterIds.add(signup.id));
+          const toAfterIds = new Set(data.signups
             .filter(signup => signup.team === request.toTeamId)
-            .reduce((sum, signup) => sum + (targets.includes(signup) ? 0 : draftPrice(signup)), 0)
-            + offered.reduce((sum, signup) => sum + draftPrice(signup), 0);
+            .map(signup => signup.id));
+          targets.forEach(signup => toAfterIds.delete(signup.id));
+          offered.forEach(signup => toAfterIds.add(signup.id));
+          const fromValue = teamRosterValue(data, request.fromTeamId, fromAfterIds);
+          const toValue = teamRosterValue(data, request.toTeamId, toAfterIds);
           if (fromValue > teamCap || toValue > teamCap)
             return send(res, 409, { error: 'The trade would now exceed either team’s team budget.' });
           offered.forEach(signup => { signup.team = request.toTeamId; });
